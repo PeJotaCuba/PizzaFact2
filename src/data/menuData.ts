@@ -7,8 +7,6 @@ import pizzaSrc from '../assets/images/pizza_mortadella_720.webp';
 import spaghettiSmallSrc from '../assets/images/espagueti_caliente_320.webp';
 import spaghettiSrc from '../assets/images/espagueti_caliente_720.webp';
 import spaghettiLargeSrc from '../assets/images/espagueti_caliente_1280.webp';
-import logoSrc from '../assets/images/Logo.webp';
-import heroTransparentLogoSrc from '../assets/images/logo-transparent.webp';
 import nectysLogoSrc from '../assets/images/nectys.webp';
 
 export interface MenuCategoryItem {
@@ -108,26 +106,26 @@ export function buildTimeSlotsFromRange(
 }
 
 export const FALLBACK_SITE_SETTINGS: SiteSettingsData = {
-  businessName: 'Coffee Bar Romeo y Julieta',
-  shortName: 'Romeo & Julieta',
-  heroHeadline: 'Donde el café huele a historia',
+  businessName: 'Pizza Factory',
+  shortName: 'Pizza Factory',
+  heroHeadline: 'El sabor se fabrica aquí',
   city: 'Bayamo',
   country: 'Cuba',
   locationLabel: 'Bayamo, Cuba',
   orderPhone: '54206694',
   whatsappCountryCode: '53',
   whatsappNumber: '5354206694',
-  facebookName: 'Romeo y Julieta Coffee-Bar',
+  facebookName: 'Pizza Factory',
   facebookUrl: 'https://www.facebook.com/profile.php?id=61597085754351',
   currency: 'CUP',
   publicUrl: 'https://romeoyjulieta.vercel.app/',
   brandAssets: {
-    logo: logoSrc,
-    heroLogo: heroTransparentLogoSrc,
+    logo: '/assets/Logo.png',
+    heroLogo: '/assets/Logo.png',
     bannerImage: spaghettiLargeSrc,
     bannerImageSmall: spaghettiSrc,
     developerLogo: nectysLogoSrc,
-    ogImage: '/og-image.jpg',
+    ogImage: '/assets/fondohero.jpeg',
   },
 };
 

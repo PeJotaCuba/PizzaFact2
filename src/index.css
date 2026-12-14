@@ -4,109 +4,28 @@
   :root {
     --font-serif: 'Playfair Display', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --pf-charcoal: #1c1b19;
+    --pf-charcoal-deep: #141311;
+    --pf-cream: #faf7f2;
+    --pf-red: #c83223;
+    --pf-red-bright: #d93829;
+    --pf-amber: #eb8c00;
+    --pf-gold: #f5b324;
   }
 
   html,
   body {
-    background-color: #0c0603;
-    color: #eedcc9;
+    background-color: var(--pf-charcoal);
+    color: #f3eee8;
     font-family: var(--font-sans);
     overflow-x: clip;
   }
 
-  h1, h2, h3, .font-serif {
+  h1,
+  h2,
+  h3,
+  .font-serif {
     font-family: var(--font-serif);
-  }
-}
-
-/* ========================================================
-   SMOKE & STEAM ANIMATIONS (FULL VIEWPORT ASCENT)
-   ======================================================== */
-
-/* Full ascent keyframe for lateral smoke plumes */
-@keyframes smokeRiseFull {
-  0% {
-    transform: translate3d(0, 0, 0) scale(0.65) rotate(0deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.65;
-    transform: translate3d(0, -22vh, 0) scale(0.9) rotate(8deg);
-  }
-  45% {
-    opacity: 0.55;
-    transform: translate3d(0, -55vh, 0) scale(1.3) rotate(-10deg);
-  }
-  75% {
-    opacity: 0.4;
-    transform: translate3d(0, -88vh, 0) scale(1.65) rotate(14deg);
-  }
-  90% {
-    opacity: 0.2;
-    transform: translate3d(0, -108vh, 0) scale(1.9) rotate(-18deg);
-  }
-  100% {
-    transform: translate3d(0, -125vh, 0) scale(2.2) rotate(22deg);
-    opacity: 0;
-  }
-}
-
-/* Keyframe for rising particles (sparks & coffee beans) */
-@keyframes particleFloatUp {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.95;
-  }
-  85% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate3d(0, -125vh, 0) rotate(360deg);
-    opacity: 0;
-  }
-}
-
-/* Ambient background smoke drift (original HTML .smoke classes) */
-@keyframes ambientSmokePulse {
-  0%, 100% {
-    opacity: 0.25;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: translate3d(0, -30px, 0) scale(1.05);
-  }
-}
-
-/* Steam from coffee cup in hero */
-@keyframes steamRise {
-  0% {
-    transform: translate3d(0, 0, 0) scaleX(0.8) scaleY(0.7);
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.8;
-    transform: translate3d(0, -14px, 0) scaleX(1.1) scaleY(1);
-  }
-  70% {
-    opacity: 0.45;
-    transform: translate3d(0, -30px, 0) scaleX(0.9) scaleY(1.2);
-  }
-  100% {
-    transform: translate3d(0, -48px, 0) scaleX(1.3) scaleY(1.4);
-    opacity: 0;
-  }
-}
-
-@keyframes cardFloat {
-  0%, 100% {
-    transform: translate3d(0, 0px, 0);
-  }
-  50% {
-    transform: translate3d(0, -9px, 0);
   }
 }
 
@@ -119,36 +38,20 @@
   }
 }
 
-@keyframes sparkleGlow {
-  0%, 100% {
-    opacity: 0.3;
-    transform: scale(0.8);
+@keyframes cardFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
   }
   50% {
-    opacity: 1;
-    transform: scale(1.3);
+    transform: translate3d(0, -6px, 0);
   }
-}
-
-.animate-float-slow {
-  animation: cardFloat 5.5s ease-in-out infinite;
-  will-change: transform;
-}
-
-.animate-steam-1 {
-  animation: steamRise 3s ease-in-out infinite;
-}
-.animate-steam-2 {
-  animation: steamRise 3.5s ease-in-out infinite 0.7s;
-}
-.animate-steam-3 {
-  animation: steamRise 3.8s ease-in-out infinite 1.4s;
 }
 
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marqueeInfinite 28s linear infinite;
+  animation: marqueeInfinite 30s linear infinite;
   will-change: transform;
 }
 
@@ -156,173 +59,14 @@
   animation-play-state: paused;
 }
 
-/* ========================================================
-   86px LATERAL SMOKE COLUMNS (LEFT & RIGHT)
-   ======================================================== */
-.smoke-column {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  width: 86px;
-  pointer-events: none;
-  z-index: 45;
-  overflow: hidden;
-  contain: strict;
+.animate-float-slow {
+  animation: cardFloat 6s ease-in-out infinite;
+  will-change: transform;
 }
 
-@media (max-width: 768px) {
-  .smoke-column {
-    width: 40px;
-    opacity: 0.65;
-  }
-}
-
-@media (max-width: 640px) {
-  .smoke-column {
-    width: 30px;
-    opacity: 0.55;
-  }
-
-  .smoke-secondary {
-    display: none;
-  }
-}
-
-/* Lateral Smoke Plumes */
-.smoke-plume-puff {
-  position: absolute;
-  bottom: -120px;
-  border-radius: 45% 55% 65% 35% / 55% 45% 55% 45%;
-  filter: blur(10px);
-  will-change: transform, opacity;
-  animation-name: smokeRiseFull;
-  animation-iteration-count: infinite;
-  animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 0.95);
-}
-
-/* Golden Sparkle Particle */
-.smoke-sparkle {
-  position: absolute;
-  bottom: -40px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, #FFF5EB 20%, #F7D99A 60%, rgba(212, 163, 89, 0) 100%);
-  box-shadow: 0 0 8px #F7D99A, 0 0 14px rgba(229, 184, 105, 0.8);
-  animation-name: particleFloatUp;
-  animation-iteration-count: infinite;
-  animation-timing-function: linear;
-  will-change: transform, opacity;
-}
-
-/* Coffee Bean Particle */
-.smoke-coffee-bean {
-  position: absolute;
-  bottom: -40px;
-  width: 9px;
-  height: 12px;
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  background: radial-gradient(circle at 35% 35%, #4A2713 0%, #200E05 85%);
-  border: 1px solid rgba(247, 217, 154, 0.85);
-  box-shadow: 0 0 6px rgba(212, 163, 89, 0.6);
-  animation-name: particleFloatUp;
-  animation-iteration-count: infinite;
-  animation-timing-function: linear;
-  will-change: transform, opacity;
-}
-
-/* Center crease of the coffee bean */
-.smoke-coffee-bean::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 50%;
-  width: 1px;
-  transform: translateX(-50%);
-  background: rgba(247, 217, 154, 0.65);
-}
-
-/* Original HTML classes compatibility */
-.smoke {
-  position: fixed;
-  pointer-events: none;
-  z-index: 35;
-  filter: blur(22px);
-  opacity: 0.3;
-  will-change: transform, opacity;
-}
-
-@media (max-width: 640px) {
-  .smoke {
-    display: none;
-  }
-}
-
-.smoke-a {
-  top: 10%;
-  left: -40px;
-  width: 220px;
-  height: 400px;
-  background: radial-gradient(ellipse at center, rgba(247, 217, 154, 0.25) 0%, rgba(20, 10, 5, 0) 70%);
-  animation: ambientSmokePulse 24s ease-in-out infinite;
-}
-
-.smoke-b {
-  bottom: 15%;
-  right: -40px;
-  width: 240px;
-  height: 450px;
-  background: radial-gradient(ellipse at center, rgba(255, 248, 238, 0.2) 0%, rgba(20, 10, 5, 0) 70%);
-  animation: ambientSmokePulse 28s ease-in-out infinite 6s;
-}
-
-.smoke-c {
-  top: 50%;
-  left: -30px;
-  width: 200px;
-  height: 380px;
-  background: radial-gradient(ellipse at center, rgba(229, 184, 105, 0.22) 0%, rgba(20, 10, 5, 0) 70%);
-  animation: ambientSmokePulse 20s ease-in-out infinite 12s;
-}
-
-/* ========================================================
-   ORIGINAL SCALLOPED LOGO PLAQUE MASK (1080x758)
-   Removes only the 4 white corner triangles from Logo.jpeg
-   ======================================================== */
-.logo-plaque-mask {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1080 758'%3E%3Cpath fill='black' d='M 103 0 H 977 A 103 103 0 0 0 1080 103 V 655 A 103 103 0 0 0 977 758 H 103 A 103 103 0 0 0 0 655 V 103 A 103 103 0 0 0 103 0 Z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1080 758'%3E%3Cpath fill='black' d='M 103 0 H 977 A 103 103 0 0 0 1080 103 V 655 A 103 103 0 0 0 977 758 H 103 A 103 103 0 0 0 0 655 V 103 A 103 103 0 0 0 103 0 Z'/%3E%3C/svg%3E");
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-}
-
-/* ========================================================
-   ACCESSIBILITY & LOW-POWER PREFERENCE: REDUCED MOTION
-   ======================================================== */
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  .animate-float-slow,
   .animate-marquee,
-  .smoke-plume-puff,
-  .smoke-sparkle,
-  .smoke-coffee-bean,
-  .smoke {
-    animation: none !important;
-    will-change: auto !important;
-  }
-
-  .smoke-plume-puff,
-  .smoke-sparkle,
-  .smoke-coffee-bean {
-    display: none;
-  }
-
-  .smoke {
-    opacity: 0.22;
+  .animate-float-slow {
+    animation: none;
   }
 }
-

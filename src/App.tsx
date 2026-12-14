@@ -4,23 +4,21 @@
  */
 
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { 
-  Phone, 
-  Coffee, 
-  Flame, 
-  Heart, 
-  Star, 
-  ArrowUpRight, 
-  MapPin, 
+import {
+  Phone,
+  Flame,
+  Heart,
+  Utensils,
+  ArrowUpRight,
+  MapPin,
   ChevronRight,
   Menu as MenuIcon,
   X,
   ClipboardList,
-  Moon,
-  Facebook
+  Clock,
+  Facebook,
 } from 'lucide-react';
 import { ConvexProvider } from 'convex/react';
-import { SmokeColumns } from './components/SmokeColumns';
 import { ConvexErrorBoundary } from './components/ConvexErrorBoundary';
 import type { OrderStep } from './components/OrderModal';
 import { MenuItem, OrderItem } from './data/menuData';
@@ -38,6 +36,11 @@ const FullMenuPage = lazy(() =>
 const OrderModal = lazy(() =>
   import('./components/OrderModal').then((m) => ({ default: m.OrderModal }))
 );
+
+const PIZZA_FACTORY_BRAND = 'Pizza Factory';
+const PIZZA_FACTORY_TAGLINE = 'El sabor se fabrica aquí';
+const PIZZA_FACTORY_LOGO = '/assets/Logo.png';
+const PIZZA_FACTORY_HERO_BG = '/assets/fondohero.jpeg';
 
 function normalizePath(pathname: string): string {
   const cleaned = pathname.replace(/\/+$/, '');
@@ -78,19 +81,19 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Sync page title, meta description, canonical URL, Open Graph, and JSON-LD URLs per route
+  // Sync page title, meta description, canonical URL, Open Graph, and JSON-LD per route
   useEffect(() => {
     const origin = siteSettings.publicUrl.replace(/\/+$/, '') || 'https://romeoyjulieta.vercel.app';
     const canonicalPath = isMenuPage ? '/carta' : '/';
     const canonicalUrl = `${origin}${canonicalPath}`;
-    const ogImageUrl = `${origin}/og-image.jpg`;
+    const ogImageUrl = `${origin}${PIZZA_FACTORY_HERO_BG}`;
 
     const title = isMenuPage
-      ? `La Carta | ${siteSettings.businessName} — ${siteSettings.city}`
-      : `${siteSettings.businessName} | Café y Comida en ${siteSettings.city}`;
+      ? `La Carta | ${PIZZA_FACTORY_BRAND} — ${siteSettings.city}`
+      : `${PIZZA_FACTORY_BRAND} | ${PIZZA_FACTORY_TAGLINE} — ${siteSettings.city}`;
     const description = isMenuPage
-      ? `Explora la carta completa de ${siteSettings.businessName} en ${siteSettings.city}: cafés, hamburguesas, pizzas, espaguetis y bebidas con precios en ${siteSettings.currency}. Pide al ${orderPhone}.`
-      : `Disfruta café cubano recién colado, hamburguesas, pizzas, espaguetis y batidos en ${siteSettings.businessName}, ${siteSettings.city}. Pedidos a domicilio al ${orderPhone}.`;
+      ? `Explora la carta completa de ${PIZZA_FACTORY_BRAND} en ${siteSettings.city}: pizzas, espaguetis, hamburguesas, cafés y bebidas con precios en ${siteSettings.currency}. Pide al ${orderPhone}.`
+      : `Disfruta pizzas recién horneadas, espaguetis, hamburguesas y café en ${PIZZA_FACTORY_BRAND}, ${siteSettings.city}. ${PIZZA_FACTORY_TAGLINE}. Pedidos a domicilio al ${orderPhone}.`;
 
     document.title = title;
 
@@ -105,6 +108,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     };
 
     setMeta('name', 'description', description);
+    setMeta('property', 'og:site_name', PIZZA_FACTORY_BRAND);
     setMeta('property', 'og:url', canonicalUrl);
     setMeta('property', 'og:title', title);
     setMeta('property', 'og:description', description);
@@ -125,11 +129,13 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     if (ldScript?.textContent) {
       try {
         const schema = JSON.parse(ldScript.textContent);
+        schema.name = PIZZA_FACTORY_BRAND;
         schema.url = `${origin}/`;
         schema.image = ogImageUrl;
         schema.telephone = `+${siteSettings.whatsappCountryCode}${orderPhone}`;
         schema.sameAs = [siteSettings.facebookUrl];
         if (schema.hasMenu && typeof schema.hasMenu === 'object') {
+          schema.hasMenu.name = `Carta de ${PIZZA_FACTORY_BRAND}`;
           schema.hasMenu.url = `${origin}/carta`;
         }
         ldScript.textContent = JSON.stringify(schema);
@@ -173,10 +179,10 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
       if (heroSectionRef.current) {
         const heroObserver = new IntersectionObserver(
           ([entry]) => {
-            heroPassed = !entry.isIntersecting && entry.boundingClientRect.top < 96;
+            heroPassed = !entry.isIntersecting && entry.boundingClientRect.top < 80;
             syncVisibility();
           },
-          { rootMargin: '-96px 0px 0px 0px', threshold: 0 }
+          { rootMargin: '-80px 0px 0px 0px', threshold: 0 }
         );
         heroObserver.observe(heroSectionRef.current);
         observers.push(heroObserver);
@@ -290,9 +296,9 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
 
   const handleOpenMenuReview = useCallback(() => {
     setOrderMode('menu');
-    setOrderStep('review');
+    setOrderStep(orderItems.length > 0 ? 'review' : 'delivery');
     setOrderModalOpen(true);
-  }, []);
+  }, [orderItems.length]);
 
   const handleNavigateHome = useCallback(() => {
     navigateTo('/');
@@ -316,53 +322,44 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
   }, [orderItems]);
 
   return (
-    <div className="relative min-h-screen bg-[#0C0603] text-[#EEDCC9] overflow-x-clip selection:bg-[#D4A359]/30 selection:text-[#FFF5EB]">
-      {/* 2 Lateral Smoke Columns with particles */}
-      <SmokeColumns />
-
-      {/* FIXED TOP BAR */}
-      <header className="fixed top-0 inset-x-0 z-40 w-full backdrop-blur-md bg-[#0C0603]/85 border-b border-[#D4A359]/20 transition-all">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3 sm:gap-4">
-          {/* Brand */}
+    <div className="relative min-h-screen bg-[#1C1B19] text-[#F3EEE8] overflow-x-clip selection:bg-[#C83223]/30 selection:text-white">
+      {/* FIXED TOP BAR — 3-zone Top Bar Contract */}
+      <header className="fixed top-0 inset-x-0 z-40 w-full bg-[#1C1B19]/95 backdrop-blur-md border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Brand Wordmark + Undistorted 1:1 Logo */}
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               navigateTo('/');
             }}
-            className="flex items-center gap-2.5 sm:gap-3 group min-w-0"
+            className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
           >
-            <div className="relative h-11 sm:h-14 aspect-[1080/758] flex-shrink-0 drop-shadow-[0_3px_10px_rgba(212,163,89,0.28)]">
-              <img
-                src={brandAssets.logo}
-                width={360}
-                height={253}
-                loading="eager"
-                decoding="sync"
-                alt="Logo de Coffee Bar Romeo y Julieta en Bayamo"
-                className="w-full h-full object-contain logo-plaque-mask group-hover:scale-105 transition-transform duration-300"
-              />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="text-[10px] sm:text-[11px] uppercase tracking-widest text-[#D4A359] leading-tight">Coffee Bar</span>
-              <span className="font-serif font-bold text-[15px] sm:text-lg text-white leading-tight tracking-wide truncate">
-                ROMEO Y JULIETA
-              </span>
-              <span className="text-[9px] uppercase tracking-[0.2em] text-[#C5913D] leading-none mt-0.5">
-                {siteSettings.city.toUpperCase()} • {siteSettings.country.toUpperCase()}
-              </span>
-            </div>
+            <img
+              src={PIZZA_FACTORY_LOGO}
+              width={1600}
+              height={1600}
+              loading="eager"
+              decoding="sync"
+              alt="Logo oficial de Pizza Factory"
+              className="w-10 h-10 sm:w-12 sm:h-12 aspect-square object-contain shrink-0 transition-transform duration-200 group-hover:scale-105"
+            />
+            <span className="font-serif font-bold text-lg sm:text-xl text-white tracking-tight whitespace-nowrap shrink-0">
+              {PIZZA_FACTORY_BRAND}
+            </span>
           </a>
 
-          {/* Desktop Nav (lg+ avoids crowding on 768px-1023px tablets) */}
-          <nav className="hidden lg:flex items-center gap-7 xl:gap-8 text-sm font-medium text-[#C8B29E]">
+          {/* Zone 2: Clean Single-Line Nav Links */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#D6CFC7]">
             <a
               href="/carta"
               onClick={(e) => {
                 e.preventDefault();
                 navigateTo('/carta');
               }}
-              className={`hover:text-white transition-colors whitespace-nowrap ${isMenuPage ? 'text-[#F7D99A]' : ''}`}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                isMenuPage ? 'text-[#F5B324] font-semibold' : ''
+              }`}
             >
               Menú
             </a>
@@ -372,7 +369,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 e.preventDefault();
                 navigateTo('/', '#especialidades');
               }}
-              className="hover:text-white transition-colors"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Especialidades
             </a>
@@ -382,7 +379,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 e.preventDefault();
                 navigateTo('/', '#la-casa');
               }}
-              className="hover:text-white transition-colors"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               La Casa
             </a>
@@ -392,7 +389,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 e.preventDefault();
                 navigateTo('/', '#como-pedir');
               }}
-              className="hover:text-white transition-colors"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Cómo pedir
             </a>
@@ -403,84 +400,84 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 const el = document.getElementById('contacto');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="hover:text-white transition-colors"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Contacto
             </a>
           </nav>
 
-          {/* Top Bar CTA + Mobile/Tablet Hamburger */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-            <div className="hidden sm:flex items-center">
-              <button
-                onClick={() => handleOpenOrder()}
-                className="flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs font-semibold text-[#1B0D04] bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] hover:brightness-110 active:scale-95 shadow-md shadow-[#D4A359]/25 transition-all whitespace-nowrap cursor-pointer"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                <span>Pedir: {orderPhone}</span>
-              </button>
-            </div>
+          {/* Zone 3: Single Primary Action + Mobile Hamburger */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              onClick={() => handleOpenOrder()}
+              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] active:scale-[0.98] shadow-md transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Phone className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {totalOrderCount > 0 ? `Pedido (${totalOrderCount})` : `Pedir: ${orderPhone}`}
+              </span>
+            </button>
 
-            <div className="flex lg:hidden items-center">
-              <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#E5B869] hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                aria-label="Abrir menú de navegación"
-              >
-                {mobileMenuOpen ? <X className="w-6 h-6" /> : <MenuIcon className="w-6 h-6" />}
-              </button>
-            </div>
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-white hover:bg-white/10 transition-colors cursor-pointer"
+              aria-label="Abrir menú de navegación"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <MenuIcon className="w-6 h-6" />}
+            </button>
           </div>
         </div>
 
         {/* Mobile & Tablet dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-[#160B05] border-b border-[#D4A359]/30 px-5 sm:px-6 py-4 space-y-1 max-h-[calc(100dvh-5rem)] overflow-y-auto">
-            <a 
+          <div className="lg:hidden bg-[#1C1B19] border-b border-white/15 px-5 py-4 space-y-1 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+            <a
               href="/carta"
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
                 navigateTo('/carta');
               }}
-              className={`flex items-center min-h-[44px] text-sm hover:text-white py-2 ${isMenuPage ? 'text-[#F7D99A] font-semibold' : 'text-[#D5C2B1]'}`}
+              className={`flex items-center min-h-[44px] text-sm hover:text-white py-2 ${
+                isMenuPage ? 'text-[#F5B324] font-semibold' : 'text-[#E6DFD7]'
+              }`}
             >
               Menú completo
             </a>
-            <a 
+            <a
               href="/#especialidades"
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
                 navigateTo('/', '#especialidades');
               }}
-              className="flex items-center min-h-[44px] text-sm text-[#D5C2B1] hover:text-white py-2"
+              className="flex items-center min-h-[44px] text-sm text-[#E6DFD7] hover:text-white py-2"
             >
               Especialidades
             </a>
-            <a 
+            <a
               href="/#la-casa"
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
                 navigateTo('/', '#la-casa');
               }}
-              className="flex items-center min-h-[44px] text-sm text-[#D5C2B1] hover:text-white py-2"
+              className="flex items-center min-h-[44px] text-sm text-[#E6DFD7] hover:text-white py-2"
             >
               La Casa
             </a>
-            <a 
+            <a
               href="/#como-pedir"
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
                 navigateTo('/', '#como-pedir');
               }}
-              className="flex items-center min-h-[44px] text-sm text-[#D5C2B1] hover:text-white py-2"
+              className="flex items-center min-h-[44px] text-sm text-[#E6DFD7] hover:text-white py-2"
             >
               Cómo pedir
             </a>
-            <a 
+            <a
               href="#contacto"
               onClick={(e) => {
                 e.preventDefault();
@@ -488,7 +485,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 const el = document.getElementById('contacto');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="flex items-center min-h-[44px] text-sm text-[#D5C2B1] hover:text-white py-2"
+              className="flex items-center min-h-[44px] text-sm text-[#E6DFD7] hover:text-white py-2"
             >
               Contacto
             </a>
@@ -497,7 +494,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                 setMobileMenuOpen(false);
                 handleOpenOrder();
               }}
-              className="sm:hidden w-full flex items-center justify-center gap-2 py-3 rounded-full text-xs font-semibold text-[#1B0D04] bg-[#E5B869] mt-2 cursor-pointer"
+              className="sm:hidden w-full flex items-center justify-center gap-2 py-3 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] mt-2 cursor-pointer"
             >
               <Phone className="w-3.5 h-3.5" />
               <span>Pedir: {orderPhone}</span>
@@ -506,9 +503,9 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         )}
       </header>
 
-      <main id="inicio" className="pt-20">
+      <main id="inicio" className="pt-16 sm:pt-20">
         {isMenuPage ? (
-          <Suspense fallback={<div className="min-h-[75vh]" />}>
+          <Suspense fallback={<div className="min-h-[75vh] bg-[#FAF7F2]" />}>
             <FullMenuPage
               useConvex={useConvex}
               orderItems={orderItems}
@@ -519,662 +516,558 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
           </Suspense>
         ) : (
           <>
-        {/* 4. HERO SECTION */}
-        <section
-          ref={heroSectionRef}
-          className="relative overflow-hidden pt-6 pb-12 sm:pt-8 sm:pb-16 md:pt-12 md:pb-20"
-        >
-          {/* Ambient background photo of the Romeo y Julieta venue (~50% transparency, calibrated for PC & Mobile) */}
-          <div className="absolute inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-            {/* Layer 1: Ambient atmospheric glow of the venue extending full height */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" aria-hidden="true">
-              <img
-                src="/assets/aistudio/WhatsApp_Image_2026-11-21_at_6.12.10_PM_254ec1ea.jpeg"
-                width={1280}
-                height={960}
-                loading="eager"
-                decoding="async"
-                alt=""
-                className="w-full h-full object-cover object-center opacity-25 blur-2xl scale-105 saturate-[1.1] brightness-[0.85]"
-              />
-              <div className="absolute inset-0 bg-[#0C0603]/35" />
-            </div>
-
-            {/* Layer 2: True perspective venue photo (50% opacity, optimized for mobile vertical & PC panoramic) */}
-            <div className="absolute inset-x-0 top-0 h-[460px] sm:h-full overflow-hidden pointer-events-none select-none" aria-hidden="true">
-              <img
-                src="/assets/aistudio/WhatsApp_Image_2026-11-21_at_6.12.10_PM_254ec1ea.jpeg"
-                width={1280}
-                height={960}
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                alt=""
-                className="w-full h-full object-cover object-[center_18%] sm:object-[center_28%] opacity-50 saturate-[0.92] contrast-[1.05] brightness-[0.92]"
-              />
-              {/* Warm espresso wash to harmonize lighting with the gold & dark-coffee palette */}
-              <div className="absolute inset-0 bg-[#1B0D05]/20 mix-blend-multiply" />
-              {/* Soft radial scrim behind typography on desktop */}
-              <div className="hidden sm:block absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_68%_34%,rgba(12,6,3,0.44)_0%,rgba(12,6,3,0.10)_58%,rgba(12,6,3,0.25)_100%)]" />
-              {/* Soft radial scrim on mobile behind hero logo */}
-              <div className="sm:hidden absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_35%,rgba(12,6,3,0.35)_0%,transparent_80%)]" />
-              {/* Top fade into header */}
-              <div className="absolute inset-x-0 top-0 h-16 sm:h-20 bg-gradient-to-b from-[#0C0603] to-transparent" />
-              {/* Bottom fade into dark background */}
-              <div className="absolute inset-x-0 bottom-0 h-28 sm:h-32 bg-gradient-to-t from-[#0C0603] via-[#0C0603]/60 to-transparent" />
-              {/* Subtle lateral edge fades */}
-              <div className="absolute inset-y-0 left-0 w-8 sm:w-16 bg-gradient-to-r from-[#0C0603] to-transparent" />
-              <div className="absolute inset-y-0 right-0 w-8 sm:w-16 bg-gradient-to-l from-[#0C0603] to-transparent" />
-            </div>
-          </div>
-
-          {/* Subtle warm glow background elements */}
-          <div className="hidden sm:block absolute top-1/4 right-5 w-72 sm:w-96 h-72 sm:h-96 max-w-full bg-[#D4A359]/10 rounded-full blur-3xl pointer-events-none z-[1]" />
-          <div className="hidden sm:block absolute bottom-10 left-5 w-64 sm:w-80 h-64 sm:h-80 max-w-full bg-[#8E5124]/15 rounded-full blur-3xl pointer-events-none z-[1]" />
-
-          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center">
-            {/* Left Column on PC (Top on Mobile): Logo + Action Buttons */}
-            <div className="lg:col-span-6 lg:self-start lg:pt-2 flex flex-col items-center text-center space-y-6 sm:space-y-8 md:space-y-10">
-              {/* 1. Large Transparent Brand Logo */}
-              <div className="flex justify-center w-full">
+            {/* HERO SECTION — Pizza Factory Storefront Backdrop */}
+            <section
+              ref={heroSectionRef}
+              className="relative overflow-hidden pt-10 pb-14 sm:pt-14 sm:pb-20 md:pt-16 md:pb-24 bg-[#161513]"
+            >
+              {/* Full-bleed background photo: public/assets/fondohero.jpeg */}
+              <div
+                className="absolute inset-0 z-0 pointer-events-none select-none overflow-hidden"
+                aria-hidden="true"
+              >
                 <img
-                  src={brandAssets.heroLogo}
-                  width={532}
-                  height={603}
+                  src={PIZZA_FACTORY_HERO_BG}
                   loading="eager"
-                  decoding="sync"
+                  decoding="async"
                   fetchPriority="high"
-                  alt="Coffee Bar Romeo y Julieta — Café y comida en Bayamo, Cuba"
-                  className="w-[224px] sm:w-[266px] h-auto aspect-[266/225] max-w-full object-contain drop-shadow-[0_14px_34px_rgba(212,163,89,0.24)]"
+                  alt=""
+                  className="w-full h-full object-cover object-center opacity-65 contrast-[1.03] brightness-[0.98]"
                 />
+                <div className="absolute inset-0 bg-[#141311]/28" />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#1C1B19]/60 via-transparent to-[#1C1B19]/90" />
+                <div className="hidden lg:block absolute inset-0 bg-[radial-gradient(ellipse_68%_60%_at_74%_44%,rgba(20,19,17,0.52)_0%,transparent_72%)]" />
               </div>
 
-              {/* 2. Action Buttons directly below the logo */}
-              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3.5 sm:gap-4 w-full sm:w-auto">
-                <button
-                  onClick={() => handleOpenOrder()}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-5 sm:px-7 py-3.5 rounded-xl text-sm sm:text-base font-semibold text-[#1A0D04] bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] hover:brightness-110 active:scale-[0.98] transition-all shadow-xl shadow-[#D4A359]/25 cursor-pointer"
-                >
-                  <Phone className="w-4 h-4 flex-shrink-0" />
-                  <span>Pedir a domicilio — {orderPhone}</span>
-                </button>
-                <a
-                  href="/carta"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigateTo('/carta');
-                  }}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm sm:text-base font-medium text-[#EEDCC9] bg-[#1A0F08]/80 hover:bg-[#28170D] border border-[#D4A359]/35 hover:border-[#D4A359] transition-all text-center"
-                >
-                  <span>Ver la carta</span>
-                  <ArrowUpRight className="w-4 h-4 text-[#D4A359]" />
-                </a>
-              </div>
-            </div>
+              <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+                  {/* Left Column (Centered Focal Anchor matching reference): Tagline + Official Logo + Pill CTAs */}
+                  <div className="lg:col-span-6 flex flex-col items-center text-center space-y-6 sm:space-y-7">
+                    <p className="font-serif italic font-bold text-lg sm:text-2xl tracking-wider uppercase text-[#F5B324] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                      {PIZZA_FACTORY_TAGLINE}
+                    </p>
 
-            {/* Right Column on PC (Bottom on Mobile): Presentation Text + Daily Offer Card */}
-            <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left space-y-8 md:space-y-10">
-              {/* 3. Presentation Title & Description */}
-              <div className="max-w-2xl mx-auto lg:mx-0 space-y-4 pt-2 lg:pt-0">
-                <div className="space-y-1">
-                  <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.1]">
-                    Donde el café
-                    <span className="block mt-1 font-normal italic bg-gradient-to-r from-[#FFF5EB] via-[#F7D99A] to-[#D4A359] bg-clip-text text-transparent leading-[1.15]">
-                      huele a historia
-                    </span>
-                  </h1>
-                </div>
-
-                <p className="text-base sm:text-lg text-[#D5C2B1] max-w-xl mx-auto lg:mx-0 leading-relaxed space-y-3">
-                  <span className="block">
-                    Imagina un amanecer, una tarde o una noche de luna que acompañas con café y buena comida hecha con los sabores de casa.
-                  </span>
-                  <span className="block">
-                    El calor de la familia para degustar delicias y crear buenos recuerdos.
-                  </span>
-                  <span className="block">
-                    La complicidad de la pareja que comparte momentos inolvidables.
-                  </span>
-                  <span className="block">
-                    La cercanía de los amigos que se encuentran para preservar lo que los une.
-                  </span>
-                </p>
-              </div>
-
-              {/* Business Hours Block */}
-              {localSchedule.isActive && (
-                <div className="w-full max-w-md mx-auto lg:mx-0 rounded-2xl bg-[#160B05]/85 border border-[#D4A359]/30 px-5 py-3.5 shadow-lg shadow-black/50">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-center sm:text-left">
-                    <span className="text-[11px] uppercase tracking-[0.2em] font-semibold text-[#D4A359]">
-                      {localSchedule.title}
-                    </span>
-                    <div className="flex items-center justify-center sm:justify-end gap-3 text-sm font-medium text-[#F7D99A]">
-                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        <span aria-hidden="true">☀️</span>
-                        <span className="text-white font-semibold tabular-nums">
-                          {localSchedule.openTimeDisplay}
-                        </span>
-                      </span>
-                      <span className="text-[#D4A359]/60" aria-hidden="true">—</span>
-                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        <span aria-hidden="true" className="inline-flex items-center text-sky-400">
-                          <Moon className="w-4 h-4 fill-sky-400/30" />
-                        </span>
-                        <span className="text-white font-semibold tabular-nums">
-                          {localSchedule.closeTimeDisplay}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 4. Floating Daily Offer Card (centered, larger dish photo, no logo) */}
-              {dailyOffer && dailyOffer.isActive && (
-                <div className="w-full max-w-md flex justify-center lg:justify-start relative pt-2 lg:ml-4">
-                  {/* Outer Tilted Sticker 1: Top-Left */}
-                  <div className="absolute -top-2 -left-1 sm:-left-5 z-20 transform -rotate-4 bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] text-[#1A0D04] text-[10px] sm:text-[11px] font-extrabold tracking-wider px-3.5 sm:px-4 py-1.5 rounded-md shadow-lg border border-[#FFF5EB]/50 uppercase pointer-events-none">
-                    {dailyOffer.badgeText}
-                  </div>
-
-                  {/* Outer Tilted Sticker 2: Bottom-Right */}
-                  <div className="absolute -bottom-3.5 -right-1 sm:-right-4 z-20 transform rotate-3 bg-[#FFFBF5] text-[#241205] text-[10px] sm:text-[11px] font-bold tracking-wider px-3 sm:px-3.5 py-1.5 rounded-md shadow-xl border border-[#D4A359]/50 uppercase pointer-events-none">
-                    {dailyOffer.locationBadge}
-                  </div>
-
-                  {/* Main Floating Card */}
-                  <div className="animate-float-slow w-full rounded-3xl bg-gradient-to-b from-[#1E1108] via-[#150A05] to-[#0A0503] border-2 border-[#D4A359]/45 p-5 sm:p-6 shadow-2xl shadow-black/90 relative overflow-hidden text-left">
-                    <h2 className="sr-only">{dailyOffer.badgeText}</h2>
-                    {/* Subtle sheen highlight */}
-                    <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#F7D99A] to-transparent opacity-70" />
-
-                    {/* Card Top: Location & Stars */}
-                    <div className="flex items-center justify-between pb-3.5 sm:pb-4 border-b border-[#D4A359]/20">
-                      <span className="text-xs font-semibold tracking-widest text-[#D4A359] uppercase">
-                        {dailyOffer.eyebrowLabel}
-                      </span>
-                      <div className="flex items-center gap-1 text-[#E5B869]" aria-hidden="true">
-                        {[...Array(5)].map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-[#E5B869] stroke-none" />
-                        ))}
-                      </div>
+                    <div className="flex justify-center w-full">
+                      <img
+                        src={PIZZA_FACTORY_LOGO}
+                        width={1600}
+                        height={1600}
+                        loading="eager"
+                        decoding="sync"
+                        fetchPriority="high"
+                        alt="Pizza Factory — El sabor se fabrica aquí"
+                        className="w-56 h-56 sm:w-72 sm:h-72 aspect-square object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.75)]"
+                      />
                     </div>
 
-                    {/* Card Center: Larger Centered Daily Offer Dish Photo */}
-                    <div className="py-4 sm:py-5 flex justify-center">
-                      <div className="w-full relative rounded-2xl overflow-hidden border border-[#D4A359]/35 aspect-[16/10] bg-[#120703] shadow-lg">
-                        <img
-                          src={dailyOffer.item.image}
-                          srcSet={`${dailyOffer.item.imageSmall} 320w, ${dailyOffer.item.image} 720w`}
-                          sizes="(max-width: 640px) calc(100vw - 4.5rem), 400px"
-                          width={dailyOffer.item.imageWidth}
-                          height={dailyOffer.item.imageHeight}
-                          loading="eager"
-                          decoding="async"
-                          fetchPriority="high"
-                          alt={`${dailyOffer.item.name} — Oferta del día en ${siteSettings.businessName}, ${siteSettings.city}`}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Card Bottom Bar: Dish Name & Price from Menu */}
-                    <div className="mt-1 sm:mt-2 pt-3 border-t border-[#D4A359]/20 bg-[#0F0703]/80 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 p-4 px-5 sm:px-6 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-white truncate">
-                          {dailyOffer.item.name}
-                        </h3>
-                        <p className="text-xs text-[#C5B09E]">
-                          <strong className="text-[#F7D99A] font-semibold tabular-nums">
-                            ${dailyOffer.item.price} {dailyOffer.item.currency || siteSettings.currency}
-                          </strong>{' '}
-                          • {dailyOffer.ctaSubtitle}
-                        </p>
-                      </div>
-                      <button
-                        onClick={handleOpenDailyOffer}
-                        className="px-4 py-2 min-h-[38px] rounded-lg text-xs font-semibold text-[#1A0D04] bg-[#E5B869] hover:bg-[#F7D99A] active:scale-95 transition-all shadow-sm flex-shrink-0 cursor-pointer"
+                    {/* Action Buttons matching reference pill style */}
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full max-w-md sm:max-w-none">
+                      <a
+                        href="/carta"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigateTo('/carta');
+                        }}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-[0.98] transition-all shadow-xl shadow-black/50 whitespace-nowrap"
                       >
-                        Pedir
+                        <span>Ver la carta</span>
+                        <ArrowUpRight className="w-4 h-4 shrink-0" />
+                      </a>
+                      <button
+                        onClick={() => handleOpenOrder()}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-black/35 hover:bg-white/15 border-[1.5px] border-white/85 backdrop-blur-sm active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        <Phone className="w-4 h-4 shrink-0" />
+                        <span>Pedir · {orderPhone}</span>
                       </button>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-            </div>
-          </div>
-        </section>
 
-        {/* 5. CINTA DORADA EN MOVIMIENTO (INFINITE MARQUEE) */}
-        <section className="relative overflow-hidden py-3.5 bg-gradient-to-r from-[#8E5124] via-[#E5B869] to-[#8E5124] border-y border-[#F7D99A]/50 shadow-inner">
-          <div className="animate-marquee flex items-center whitespace-nowrap text-[#241205] font-extrabold text-sm sm:text-base tracking-widest select-none">
-            {[...Array(4)].map((_, i) => (
-              <span key={i} className="flex items-center gap-8 px-4">
-                <span>CAFÉ CUBANO</span>
-                <span>•</span>
-                <span>HAMBURGUESAS</span>
-                <span>•</span>
-                <span>PIZZAS</span>
-                <span>•</span>
-                <span>ESPAGUETIS</span>
-                <span>•</span>
-                <span>BATIDOS</span>
-                <span>•</span>
-                <span>BAYAMO</span>
-                <span>•</span>
-              </span>
-            ))}
-          </div>
-        </section>
+                  {/* Right Column: Editorial Headline + Business Hours + Daily Offer Card */}
+                  <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left space-y-7">
+                    <div className="max-w-xl space-y-4">
+                      <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.08] [text-wrap:balance]">
+                        Horneado al momento
+                        <span className="block mt-1 font-normal italic text-[#F5B324]">
+                          para compartir en {siteSettings.city}
+                        </span>
+                      </h1>
 
-        {/* 6. SECCIÓN "LA CASA" */}
-        <section id="la-casa" className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
-            <div className="lg:col-span-7 space-y-2">
-              <span className="text-xs uppercase tracking-[0.25em] font-semibold text-[#D4A359]">
-                La casa
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
-                Un rincón de Bayamo
-                <span className="block mt-2 font-normal italic text-[#F7D99A]">
-                  donde se queda el corazón
-                </span>
-              </h2>
-            </div>
-            <div className="lg:col-span-5">
-              <p className="text-base text-[#D5C2B1] leading-relaxed">
-                Aquí no solo se viene a comer: se viene a conversar, a compartir con los que quieres y a dejar que la tarde pase despacito, con el aroma del café en el aire.
-              </p>
-            </div>
-          </div>
+                      <p className="text-sm sm:text-base text-[#E6DFD7] leading-relaxed">
+                        Pizzas doradas al salir del horno, espaguetis calientes, hamburguesas generosas y café recién colado. Un punto de encuentro para disfrutar en el local o recibir caliente en casa.
+                      </p>
+                    </div>
 
-          {/* Three Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Card 1 */}
-            <div className="rounded-3xl p-7 bg-gradient-to-b from-[#1C0F08] to-[#120703] border border-[#D4A359]/25 hover:border-[#E5B869]/60 transition-all flex flex-col justify-between group">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-[#E5B869]/10 border border-[#E5B869]/30 flex items-center justify-center text-[#E5B869] mb-5 group-hover:scale-110 transition-transform">
-                  <Coffee className="w-6 h-6" />
-                </div>
-                <h3 className="font-serif text-xl font-bold text-white mb-2.5">
-                  Café de verdad
-                </h3>
-                <p className="text-sm text-[#C8B29E] leading-relaxed mb-6">
-                  Recién colado, con el punto justo y el aroma que se siente desde la puerta. El de todos los días, hecho como debe ser.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-[#D4A359]/15">
-                <span className="text-[11px] font-bold tracking-[0.25em] text-[#D4A359] uppercase">
-                  ROMEO & JULIETA
-                </span>
-              </div>
-            </div>
-
-            {/* Card 2 */}
-            <div className="rounded-3xl p-7 bg-gradient-to-b from-[#1C0F08] to-[#120703] border border-[#D4A359]/25 hover:border-[#E5B869]/60 transition-all flex flex-col justify-between group">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-[#E5B869]/10 border border-[#E5B869]/30 flex items-center justify-center text-[#E5B869] mb-5 group-hover:scale-110 transition-transform">
-                  <Flame className="w-6 h-6" />
-                </div>
-                <h3 className="font-serif text-xl font-bold text-white mb-2.5">
-                  Comida caliente al momento
-                </h3>
-                <p className="text-sm text-[#C8B29E] leading-relaxed mb-6">
-                  Hamburguesas, pizzas y espaguetis que salen del fogón para tu mesa o para tu casa, sin vueltas y con buen sabor.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-[#D4A359]/15">
-                <span className="text-[11px] font-bold tracking-[0.25em] text-[#D4A359] uppercase">
-                  ROMEO & JULIETA
-                </span>
-              </div>
-            </div>
-
-            {/* Card 3 */}
-            <div className="rounded-3xl p-7 bg-gradient-to-b from-[#1C0F08] to-[#120703] border border-[#D4A359]/25 hover:border-[#E5B869]/60 transition-all flex flex-col justify-between group">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-[#E5B869]/10 border border-[#E5B869]/30 flex items-center justify-center text-[#E5B869] mb-5 group-hover:scale-110 transition-transform">
-                  <Heart className="w-6 h-6" />
-                </div>
-                <h3 className="font-serif text-xl font-bold text-white mb-2.5">
-                  Para compartir en familia
-                </h3>
-                <p className="text-sm text-[#C8B29E] leading-relaxed mb-6">
-                  Meriendas que se convierten en recuerdos, cenas sin apuro y un lugar donde todos caben con cariño.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-[#D4A359]/15">
-                <span className="text-[11px] font-bold tracking-[0.25em] text-[#D4A359] uppercase">
-                  ROMEO & JULIETA
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 7. SECCIÓN "ESPECIALIDADES DE LA CASA" */}
-        <section id="especialidades" className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#1E1108]/90 border-y border-[#D4A359]/20">
-          <div className="max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
-              <div className="lg:col-span-7 space-y-2">
-                <span className="text-xs uppercase tracking-[0.25em] font-semibold text-[#D4A359]">
-                  Especialidades de la casa
-                </span>
-                <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
-                  Los que siempre
-                  <span className="block mt-2 font-normal italic text-[#F7D99A]">
-                    piden de nuevo
-                  </span>
-                </h2>
-              </div>
-              <div className="lg:col-span-5">
-                <p className="text-base text-[#D5C2B1] leading-relaxed">
-                  Cuatro clásicos que ya son parte de la casa. Si es tu primera vez, empieza por aquí.
-                </p>
-              </div>
-            </div>
-
-            {/* 4 Cards in a Row (synced directly with Convex featuredProducts) */}
-            {featuredItems.length === 0 ? (
-              <div className="rounded-2xl p-8 text-center bg-[#160B05] border border-[#D4A359]/25 text-sm text-[#C8B29E]">
-                No hay especialidades destacadas disponibles en este momento.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {featuredItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-3xl overflow-hidden bg-[#160B05] border border-[#D4A359]/30 hover:border-[#E5B869] transition-all duration-300 hover:-translate-y-1 shadow-lg group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="relative aspect-[4/3] overflow-hidden bg-[#0A0503]">
-                        <img
-                          src={item.image}
-                          srcSet={`${item.imageSmall} 320w, ${item.image} 720w`}
-                          sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 45vw, 290px"
-                          width={item.imageWidth}
-                          height={item.imageHeight}
-                          loading="lazy"
-                          decoding="async"
-                          alt={`${item.name} en ${siteSettings.businessName}, ${siteSettings.city}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#0C0603]/85 text-[#F7D99A] border border-[#D4A359]/40 backdrop-blur-sm tabular-nums">
-                          ${item.price}
+                    {/* Real Business Hours Block */}
+                    {localSchedule.isActive && (
+                      <div className="w-full max-w-md rounded-2xl bg-[#1C1B19]/90 border border-white/15 px-5 py-3.5 shadow-lg">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
+                          <span className="text-xs font-semibold tracking-wider uppercase text-[#F5B324]">
+                            {localSchedule.title}
+                          </span>
+                          <div className="flex items-center justify-center sm:justify-end gap-2.5 text-sm font-medium text-white tabular-nums">
+                            <Clock className="w-4 h-4 text-[#F5B324] shrink-0" />
+                            <span>
+                              {localSchedule.openTimeDisplay} — {localSchedule.closeTimeDisplay}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                      <div className="p-5 pb-2 space-y-2">
-                        <h3 className="font-serif text-lg font-bold text-white group-hover:text-[#F7D99A] transition-colors">
-                          {item.name}
-                        </h3>
-                        <p className="text-xs text-[#C8B29E] leading-relaxed">
-                          {item.description}
-                        </p>
+                    )}
+
+                    {/* Daily Offer Card */}
+                    {dailyOffer && dailyOffer.isActive && (
+                      <div className="w-full max-w-md animate-float-slow rounded-2xl bg-[#1F1D1B]/95 border border-white/15 p-5 shadow-2xl text-left">
+                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B324] uppercase tracking-wider">
+                            <span>{dailyOffer.badgeText}</span>
+                            <span aria-hidden="true" className="text-white/30">·</span>
+                            <span className="text-[#D6CFC7]">{siteSettings.city}</span>
+                          </div>
+                        </div>
+
+                        <div className="py-4">
+                          <div className="relative rounded-xl overflow-hidden border border-white/10 aspect-[16/10] bg-[#141311]">
+                            <img
+                              src={dailyOffer.item.image}
+                              srcSet={`${dailyOffer.item.imageSmall} 320w, ${dailyOffer.item.image} 720w`}
+                              sizes="(max-width: 640px) calc(100vw - 4.5rem), 400px"
+                              width={dailyOffer.item.imageWidth}
+                              height={dailyOffer.item.imageHeight}
+                              loading="eager"
+                              decoding="async"
+                              fetchPriority="high"
+                              alt={`${dailyOffer.item.name} — ${dailyOffer.badgeText} en ${PIZZA_FACTORY_BRAND}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 shadow-md tabular-nums">
+                              {dailyOffer.item.price} {dailyOffer.item.currency || siteSettings.currency}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <h2 className="font-serif text-base font-bold text-white truncate">
+                              {dailyOffer.item.name}
+                            </h2>
+                            <p className="text-xs text-[#C8C0B7] truncate">
+                              {dailyOffer.ctaSubtitle}
+                            </p>
+                          </div>
+                          <button
+                            onClick={handleOpenDailyOffer}
+                            className="px-5 py-2.5 min-h-[40px] rounded-full text-xs font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-95 transition-all shrink-0 cursor-pointer"
+                          >
+                            Pedir
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="px-5 pb-4 pt-1">
-                      <button
-                        onClick={() => handleOpenOrder(item)}
-                        className="text-xs font-semibold text-[#D4A359] group-hover:text-white inline-flex items-center gap-1 py-2 transition-colors cursor-pointer"
-                      >
-                        <span>Pedir especialidad</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    )}
                   </div>
+                </div>
+              </div>
+            </section>
+
+            {/* MARQUEE RIBBON */}
+            <section className="relative overflow-hidden py-3.5 bg-[#C83223] border-y border-white/15">
+              <div className="animate-marquee flex items-center whitespace-nowrap text-white font-bold text-xs sm:text-sm tracking-[0.2em] uppercase select-none">
+                {[...Array(4)].map((_, i) => (
+                  <span key={i} className="flex items-center gap-8 px-4">
+                    <span>PIZZA FACTORY</span>
+                    <span className="text-[#F5B324]">•</span>
+                    <span>EL SABOR SE FABRICA AQUÍ</span>
+                    <span className="text-[#F5B324]">•</span>
+                    <span>PIZZAS</span>
+                    <span className="text-[#F5B324]">•</span>
+                    <span>ESPAGUETIS</span>
+                    <span className="text-[#F5B324]">•</span>
+                    <span>HAMBURGUESAS</span>
+                    <span className="text-[#F5B324]">•</span>
+                    <span>{siteSettings.city.toUpperCase()}</span>
+                    <span className="text-[#F5B324]">•</span>
+                  </span>
                 ))}
               </div>
-            )}
+            </section>
 
-            {/* Centered CTA to standalone full menu page */}
-            <div className="mt-12 flex justify-center">
-              <a
-                href="/carta"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo('/carta');
-                }}
-                className="inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-xl font-semibold text-[#1A0D04] bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] hover:brightness-110 active:scale-[0.98] transition-all shadow-xl shadow-[#D4A359]/25"
-              >
-                <span>Ver carta completa</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* 9. SECCIÓN "CÓMO PEDIR" */}
-        <section id="como-pedir" className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#1E1108]/90 border-t border-[#D4A359]/20">
-          <div className="max-w-7xl mx-auto space-y-10 md:space-y-14">
-            {/* Header */}
-            <div className="space-y-2 text-center max-w-2xl mx-auto">
-              <span className="text-xs uppercase tracking-[0.25em] font-semibold text-[#D4A359]">
-                Cómo pedir
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white">
-                Tan fácil como
-                <span className="block mt-2 font-normal italic text-[#F7D99A]">
-                  llamar y esperar un poco
-                </span>
-              </h2>
-            </div>
-
-            {/* Three Step Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Step 1 */}
-              <div className="relative overflow-hidden rounded-3xl p-7 bg-[#150A04] border border-[#D4A359]/30 hover:border-[#E5B869] transition-all flex flex-col justify-between">
-                {/* Giant watermark number behind */}
-                <div className="absolute right-3 -bottom-5 font-serif text-9xl font-black text-[#D4A359]/10 select-none pointer-events-none">
-                  1
+            {/* SECCIÓN "LA CASA" — Warm Cream Surface */}
+            <section id="la-casa" className="bg-[#FAF7F2] text-[#1C1B19] py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8">
+              <div className="max-w-7xl mx-auto">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
+                  <div className="lg:col-span-7 space-y-2">
+                    <span className="text-xs uppercase tracking-[0.2em] font-bold text-[#C83223]">
+                      La casa
+                    </span>
+                    <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#1C1B19] [text-wrap:balance]">
+                      Un rincón de {siteSettings.city}
+                      <span className="block mt-1.5 font-normal italic text-[#C83223]">
+                        donde el sabor se fabrica aquí
+                      </span>
+                    </h2>
+                  </div>
+                  <div className="lg:col-span-5">
+                    <p className="text-base text-[#575049] leading-relaxed">
+                      Aquí vienes a disfrutar comida caliente preparada al momento, compartir en familia y vivir un ambiente cercano sin complicaciones.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="relative z-10 space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-[#E5B869] text-[#1A0D04] font-bold text-lg flex items-center justify-center shadow-md">
-                    1
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm flex flex-col justify-between">
+                    <div>
+                      <div className="w-12 h-12 rounded-xl bg-[#FDF1EE] text-[#C83223] flex items-center justify-center mb-5">
+                        <Flame className="w-6 h-6" />
+                      </div>
+                      <h3 className="font-serif text-xl font-bold text-[#1C1B19] mb-2.5">
+                        Horneado y al momento
+                      </h3>
+                      <p className="text-sm text-[#575049] leading-relaxed mb-6">
+                        Pizzas con borde dorado, espaguetis con salsa casera y hamburguesas calientes recién salidas de cocina.
+                      </p>
+                    </div>
+                    <div className="pt-4 border-t border-[#EEE8E0]">
+                      <span className="text-xs font-semibold text-[#78716C]">
+                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                      </span>
+                    </div>
                   </div>
-                  <h3 className="font-serif text-xl font-bold text-white">
-                    Llama al {orderPhone}
-                  </h3>
-                  <p className="text-sm text-[#C8B29E] leading-relaxed">
-                    Haz tu pedido antes de las {deliverySchedule.closeTimeDisplay} para que tu domicilio salga a tiempo y llegue caliente.
-                  </p>
+
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm flex flex-col justify-between">
+                    <div>
+                      <div className="w-12 h-12 rounded-xl bg-[#FDF1EE] text-[#C83223] flex items-center justify-center mb-5">
+                        <Utensils className="w-6 h-6" />
+                      </div>
+                      <h3 className="font-serif text-xl font-bold text-[#1C1B19] mb-2.5">
+                        Café y bebidas frías
+                      </h3>
+                      <p className="text-sm text-[#575049] leading-relaxed mb-6">
+                        Café expreso recién colado, batidos naturales y opciones refrescantes para acompañar cada merienda o cena.
+                      </p>
+                    </div>
+                    <div className="pt-4 border-t border-[#EEE8E0]">
+                      <span className="text-xs font-semibold text-[#78716C]">
+                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm flex flex-col justify-between">
+                    <div>
+                      <div className="w-12 h-12 rounded-xl bg-[#FDF1EE] text-[#C83223] flex items-center justify-center mb-5">
+                        <Heart className="w-6 h-6" />
+                      </div>
+                      <h3 className="font-serif text-xl font-bold text-[#1C1B19] mb-2.5">
+                        Para compartir en casa o en mesa
+                      </h3>
+                      <p className="text-sm text-[#575049] leading-relaxed mb-6">
+                        Ideal para reuniones con amigos, cenas en familia o recibir tu pedido directo en la puerta de tu hogar.
+                      </p>
+                    </div>
+                    <div className="pt-4 border-t border-[#EEE8E0]">
+                      <span className="text-xs font-semibold text-[#78716C]">
+                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
+            </section>
 
-              {/* Step 2 */}
-              <div className="relative overflow-hidden rounded-3xl p-7 bg-[#150A04] border border-[#D4A359]/30 hover:border-[#E5B869] transition-all flex flex-col justify-between">
-                {/* Giant watermark number behind */}
-                <div className="absolute right-3 -bottom-5 font-serif text-9xl font-black text-[#D4A359]/10 select-none pointer-events-none">
-                  2
+            {/* SECCIÓN "ESPECIALIDADES DE LA CASA" — Dark Charcoal Surface */}
+            <section id="especialidades" className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#1C1B19] border-y border-white/10">
+              <div className="max-w-7xl mx-auto">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
+                  <div className="lg:col-span-7 space-y-2">
+                    <span className="text-xs uppercase tracking-[0.2em] font-bold text-[#F5B324]">
+                      Especialidades de la casa
+                    </span>
+                    <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white [text-wrap:balance]">
+                      Los favoritos que
+                      <span className="block mt-1.5 font-normal italic text-[#F5B324]">
+                        siempre piden de nuevo
+                      </span>
+                    </h2>
+                  </div>
+                  <div className="lg:col-span-5">
+                    <p className="text-base text-[#D6CFC7] leading-relaxed">
+                      Cuatro clásicos de nuestra carta que nunca fallan. Toca cualquiera para armar tu pedido al instante.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="relative z-10 space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-[#E5B869] text-[#1A0D04] font-bold text-lg flex items-center justify-center shadow-md">
-                    2
+                {featuredItems.length === 0 ? (
+                  <div className="rounded-2xl p-8 text-center bg-[#252320] border border-white/10 text-sm text-[#D6CFC7]">
+                    No hay especialidades destacadas disponibles en este momento.
                   </div>
-                  <h3 className="font-serif text-xl font-bold text-white">
-                    Elige tu café y tu comida
-                  </h3>
-                  <p className="text-sm text-[#C8B29E] leading-relaxed">
-                    Cuéntanos tu antojo: un expreso, una súper hamburguesa, pizza para compartir o lo que pida la tarde.
-                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {featuredItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl overflow-hidden bg-[#252320] border border-white/10 hover:border-[#F5B324]/50 transition-all duration-200 hover:-translate-y-0.5 shadow-lg group flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="relative aspect-[4/3] overflow-hidden bg-[#141311]">
+                            <img
+                              src={item.image}
+                              srcSet={`${item.imageSmall} 320w, ${item.image} 720w`}
+                              sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 45vw, 290px"
+                              width={item.imageWidth}
+                              height={item.imageHeight}
+                              loading="lazy"
+                              decoding="async"
+                              alt={`${item.name} en ${PIZZA_FACTORY_BRAND}, ${siteSettings.city}`}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 tabular-nums">
+                              {item.price} {item.currency || siteSettings.currency}
+                            </div>
+                          </div>
+                          <div className="p-5 pb-2 space-y-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B324]">
+                              {item.categoryLabel}
+                            </p>
+                            <h3 className="font-serif text-lg font-bold text-white group-hover:text-[#F5B324] transition-colors">
+                              {item.name}
+                            </h3>
+                            <p className="text-xs text-[#C8C0B7] leading-relaxed">
+                              {item.description}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="px-5 pb-4 pt-2">
+                          <button
+                            onClick={() => handleOpenOrder(item)}
+                            className="text-xs font-bold text-[#F5B324] group-hover:text-white inline-flex items-center gap-1 py-2 transition-colors cursor-pointer"
+                          >
+                            <span>Pedir especialidad</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-12 flex justify-center">
+                  <a
+                    href="/carta"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateTo('/carta');
+                    }}
+                    className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-[0.98] transition-all shadow-lg"
+                  >
+                    <span>Ver carta completa</span>
+                    <ArrowUpRight className="w-4 h-4" />
+                  </a>
                 </div>
               </div>
+            </section>
 
-              {/* Step 3 */}
-              <div className="relative overflow-hidden rounded-3xl p-7 bg-[#150A04] border border-[#D4A359]/30 hover:border-[#E5B869] transition-all flex flex-col justify-between">
-                {/* Giant watermark number behind */}
-                <div className="absolute right-3 -bottom-5 font-serif text-9xl font-black text-[#D4A359]/10 select-none pointer-events-none">
-                  3
-                </div>
-
-                <div className="relative z-10 space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-[#E5B869] text-[#1A0D04] font-bold text-lg flex items-center justify-center shadow-md">
-                    3
-                  </div>
-                  <h3 className="font-serif text-xl font-bold text-white">
-                    Te lo llevamos a casa
-                  </h3>
-                  <p className="text-sm text-[#C8B29E] leading-relaxed">
-                    Quédate cómodo en el lugar que más disfrutes de tu hogar. Nosotros nos encargamos de que tu pedido llegue caliente y exactamente como lo soñaste.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 10. BANNER FINAL */}
-        <section
-          ref={finalBannerRef}
-          className="relative overflow-hidden py-16 sm:py-24 md:py-32 px-4 sm:px-6 lg:px-8"
-        >
-          {/* Background image: Hot Spaghetti */}
-          <div className="absolute inset-0 z-0">
-            <img
-              src={brandAssets.bannerImage}
-              srcSet={`${brandAssets.bannerImageSmall} 720w, ${brandAssets.bannerImage} 1280w`}
-              sizes="100vw"
-              width={1280}
-              height={714}
-              loading="lazy"
-              decoding="async"
-              alt="Espagueti caliente casero servido en Coffee Bar Romeo y Julieta, Bayamo"
-              className="w-full h-full object-cover object-center"
-            />
-            {/* Dark gradient overlay from left to right */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#0C0603] via-[#0C0603]/90 to-[#0C0603]/50" />
-          </div>
-
-          <div className="relative z-10 max-w-7xl mx-auto">
-            <div className="max-w-2xl space-y-6">
-              {/* Giant Title */}
-              <div className="space-y-1">
-                <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
-                  Hoy se come caliente
-                  <span className="block mt-1 font-normal italic text-[#F7D99A] leading-tight">
-                    en Romeo y Julieta.
+            {/* SECCIÓN "CÓMO PEDIR" — Warm Cream Surface */}
+            <section id="como-pedir" className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#FAF7F2] text-[#1C1B19]">
+              <div className="max-w-7xl mx-auto space-y-10 md:space-y-14">
+                <div className="space-y-2 text-center max-w-2xl mx-auto">
+                  <span className="text-xs uppercase tracking-[0.2em] font-bold text-[#C83223]">
+                    Cómo pedir
                   </span>
-                </h2>
+                  <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#1C1B19] [text-wrap:balance]">
+                    Tan fácil como
+                    <span className="block mt-1.5 font-normal italic text-[#C83223]">
+                      elegir y recibirlo caliente
+                    </span>
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm space-y-4">
+                    <div className="w-11 h-11 rounded-full bg-[#C83223] text-white font-bold text-base flex items-center justify-center tabular-nums">
+                      1
+                    </div>
+                    <h3 className="font-serif text-xl font-bold text-[#1C1B19]">
+                      Llama al {orderPhone}
+                    </h3>
+                    <p className="text-sm text-[#575049] leading-relaxed">
+                      Haz tu pedido antes de las {deliverySchedule.closeTimeDisplay} para que tu domicilio salga a tiempo y llegue caliente.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm space-y-4">
+                    <div className="w-11 h-11 rounded-full bg-[#C83223] text-white font-bold text-base flex items-center justify-center tabular-nums">
+                      2
+                    </div>
+                    <h3 className="font-serif text-xl font-bold text-[#1C1B19]">
+                      Arma tu pedido en la carta
+                    </h3>
+                    <p className="text-sm text-[#575049] leading-relaxed">
+                      Elige tus pizzas, espaguetis, hamburguesas o bebidas favoritas y envíanos el detalle directo por llamada o WhatsApp.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl p-7 bg-white border border-[#E7E1D8] shadow-sm space-y-4">
+                    <div className="w-11 h-11 rounded-full bg-[#C83223] text-white font-bold text-base flex items-center justify-center tabular-nums">
+                      3
+                    </div>
+                    <h3 className="font-serif text-xl font-bold text-[#1C1B19]">
+                      Te lo llevamos a casa
+                    </h3>
+                    <p className="text-sm text-[#575049] leading-relaxed">
+                      Quédate cómodo en casa. Nosotros nos encargamos de preparar tu orden al momento y llevarla hasta tu puerta.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* BANNER FINAL */}
+            <section
+              ref={finalBannerRef}
+              className="relative overflow-hidden py-16 sm:py-24 md:py-28 px-4 sm:px-6 lg:px-8 bg-[#141311]"
+            >
+              <div className="absolute inset-0 z-0">
+                <img
+                  src={brandAssets.bannerImage}
+                  srcSet={`${brandAssets.bannerImageSmall} 720w, ${brandAssets.bannerImage} 1280w`}
+                  sizes="100vw"
+                  width={1280}
+                  height={714}
+                  loading="lazy"
+                  decoding="async"
+                  alt={`Espagueti y especialidades calientes de ${PIZZA_FACTORY_BRAND} en ${siteSettings.city}`}
+                  className="w-full h-full object-cover object-center"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#141311] via-[#141311]/90 to-[#141311]/55" />
               </div>
 
-              {/* Paragraph */}
-              <p className="text-base sm:text-lg text-[#EEDCC9] leading-relaxed">
-                Te esperamos con la mesa puesta, el café en el colador y la comida a punto de salir de nuestras cocinas. Ven a merendar o pide a domicilio.
-              </p>
+              <div className="relative z-10 max-w-7xl mx-auto">
+                <div className="max-w-2xl space-y-6">
+                  <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight [text-wrap:balance]">
+                    Hoy se come caliente
+                    <span className="block mt-1 font-normal italic text-[#F5B324]">
+                      en {PIZZA_FACTORY_BRAND}.
+                    </span>
+                  </h2>
 
-              {/* Two buttons */}
-              <div className="flex flex-col sm:flex-row gap-4 pt-2">
-                <button
-                  onClick={() => handleOpenOrder()}
-                  className="flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-xl font-semibold text-[#1A0D04] bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] hover:brightness-110 active:scale-95 shadow-xl shadow-[#D4A359]/30 transition-all"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>Llamar: {orderPhone}</span>
-                </button>
-                <a
-                  href="/carta"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigateTo('/carta');
-                  }}
-                  className="flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-medium text-white bg-black/40 hover:bg-black/60 border border-white/30 backdrop-blur-md transition-all text-center"
-                >
-                  <span>Volver a la carta</span>
-                  <ArrowUpRight className="w-4 h-4 text-[#D4A359]" />
-                </a>
+                  <p className="text-base sm:text-lg text-[#E6DFD7] leading-relaxed">
+                    El horno está encendido y nuestra cocina lista para atenderte. Pasa a compartir con nosotros o solicita tu domicilio.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row gap-3.5 pt-2">
+                    <button
+                      onClick={() => handleOpenOrder()}
+                      className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-[0.98] shadow-xl transition-all cursor-pointer"
+                    >
+                      <Phone className="w-4 h-4" />
+                      <span>Llamar: {orderPhone}</span>
+                    </button>
+                    <a
+                      href="/carta"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('/carta');
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-black/40 hover:bg-white/15 border-[1.5px] border-white/85 backdrop-blur-sm transition-all text-center"
+                    >
+                      <span>Ver la carta</span>
+                      <ArrowUpRight className="w-4 h-4" />
+                    </a>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </section>
+            </section>
           </>
         )}
       </main>
 
-      {/* 11. FOOTER / CONTACTO */}
+      {/* FOOTER / CONTACTO */}
       <footer
         ref={footerRef}
         id="contacto"
-        className="bg-[#0F0703] border-t-2 border-[#D4A359]/30 pt-12 pb-10 sm:pt-16 sm:pb-12 px-4 sm:px-6 lg:px-8"
+        className="bg-[#141311] border-t border-white/10 pt-12 pb-10 sm:pt-16 sm:pb-12 px-4 sm:px-6 lg:px-8 text-[#E6DFD7]"
       >
         <div className="max-w-7xl mx-auto space-y-10 sm:space-y-12">
-          <h2 className="sr-only">Información y contacto de Coffee Bar Romeo y Julieta</h2>
+          <h2 className="sr-only">Información y contacto de {PIZZA_FACTORY_BRAND}</h2>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 sm:gap-10">
-            {/* Left Column: Brand */}
+            {/* Brand */}
             <div className="md:col-span-5 space-y-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-20 sm:w-24 aspect-[1080/758] flex-shrink-0 drop-shadow-[0_6px_14px_rgba(0,0,0,0.8)]">
-                  <img
-                    src={brandAssets.logo}
-                    width={360}
-                    height={253}
-                    loading="lazy"
-                    decoding="async"
-                    alt="Emblema de Coffee Bar Romeo y Julieta, Bayamo"
-                    className="w-full h-full object-contain logo-plaque-mask"
-                  />
-                </div>
+                <img
+                  src={PIZZA_FACTORY_LOGO}
+                  width={1600}
+                  height={1600}
+                  loading="lazy"
+                  decoding="async"
+                  alt={`Logo de ${PIZZA_FACTORY_BRAND}`}
+                  className="w-16 h-16 aspect-square object-contain shrink-0"
+                />
                 <div>
-                  <p className="font-serif text-lg font-bold text-white tracking-wide">
-                    Romeo <span className="text-[#D4A359]">&</span> Julieta
+                  <p className="font-serif text-xl font-bold text-white tracking-tight">
+                    {PIZZA_FACTORY_BRAND}
                   </p>
-                  <p className="text-[10px] tracking-[0.2em] uppercase text-[#D4A359] font-medium">
-                    COFFEE-BAR • {siteSettings.city.toUpperCase()}
+                  <p className="text-xs tracking-[0.18em] uppercase text-[#F5B324] font-semibold">
+                    {PIZZA_FACTORY_TAGLINE}
                   </p>
                 </div>
               </div>
-              <p className="text-sm text-[#C8B29E] leading-relaxed max-w-md">
-                Café recién colado, comida caliente y el calor de la familia. Un punto de encuentro en {siteSettings.city} para merendar, cenar y compartir.
+              <p className="text-sm text-[#C8C0B7] leading-relaxed max-w-md">
+                Pizzas artesanales, espaguetis, hamburguesas y café recién colado en {siteSettings.city}.
               </p>
             </div>
 
-            {/* Center Column: CONTACTO */}
+            {/* Contact */}
             <div className="md:col-span-4 space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A359]">
+              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5B324]">
                 CONTACTO
               </h3>
-              <p className="text-sm text-[#EEDCC9] flex items-center gap-2 py-0.5">
-                <MapPin className="w-4 h-4 text-[#E5B869] flex-shrink-0" />
+              <p className="text-sm text-[#E6DFD7] flex items-center gap-2 py-0.5">
+                <MapPin className="w-4 h-4 text-[#F5B324] shrink-0" />
                 <span>{siteSettings.locationLabel}</span>
               </p>
               <p className="text-sm text-white flex items-center gap-2 font-mono">
-                <Phone className="w-4 h-4 text-[#E5B869] flex-shrink-0" />
-                <a href={`tel:${orderPhone}`} className="hover:text-[#F7D99A] font-bold text-base py-1 inline-block transition-colors">
+                <Phone className="w-4 h-4 text-[#F5B324] shrink-0" />
+                <a
+                  href={`tel:${orderPhone}`}
+                  className="hover:text-[#F5B324] font-bold text-base py-1 inline-block transition-colors tabular-nums"
+                >
                   {orderPhone}
                 </a>
               </p>
-              <p className="text-sm text-[#EEDCC9] flex items-center gap-2">
-                <Facebook className="w-4 h-4 text-[#E5B869] flex-shrink-0" />
+              <p className="text-sm text-[#E6DFD7] flex items-center gap-2">
+                <Facebook className="w-4 h-4 text-[#F5B324] shrink-0" />
                 <a
                   href={siteSettings.facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#F7D99A] transition-colors inline-flex items-center gap-1 py-1"
+                  className="hover:text-[#F5B324] transition-colors inline-flex items-center gap-1 py-1"
                 >
-                  <span>{siteSettings.facebookName}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#D4A359] flex-shrink-0" />
+                  <span>{PIZZA_FACTORY_BRAND}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#F5B324] shrink-0" />
                 </a>
               </p>
             </div>
 
-            {/* Right Column: HORARIO DE DOMICILIO */}
+            {/* Delivery Schedule */}
             <div className="md:col-span-3 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#D4A359]">
+              <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5B324]">
                 HORARIO DE DOMICILIO
               </h3>
-              <p className="text-sm text-[#C8B29E] leading-relaxed">
-                Pedidos a domicilio antes de las <strong>{deliverySchedule.closeTimeDisplay}</strong>.
+              <p className="text-sm text-[#C8C0B7] leading-relaxed">
+                Pedidos a domicilio antes de las{' '}
+                <strong className="text-white tabular-nums">
+                  {deliverySchedule.closeTimeDisplay}
+                </strong>
+                .
               </p>
             </div>
           </div>
 
-          {/* Bottom copyright line */}
-          <div className="pt-8 border-t border-[#D4A359]/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A8927F] text-center sm:text-left">
-            <span>© 2026 Romeo y Julieta Coffee Bar — {siteSettings.locationLabel}</span>
-            <span className="inline-flex items-center gap-1.5 text-[#C8B29E]">
+          <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A8A098] text-center sm:text-left">
+            <span>
+              © 2026 {PIZZA_FACTORY_BRAND} — {siteSettings.locationLabel}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#C8C0B7]">
               <span>Desarrollado por</span>
               <img
                 src={brandAssets.developerLogo}
@@ -1190,7 +1083,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         </div>
       </footer>
 
-      {/* 12. FLOATING ORDER BUTTON */}
+      {/* FLOATING ORDER BUTTON */}
       <div
         aria-hidden={!showFloatingOrder}
         className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 max-w-[calc(100vw-2rem)] transition-all duration-300 ${
@@ -1202,7 +1095,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         <button
           onClick={() => handleOpenOrder()}
           tabIndex={showFloatingOrder ? 0 : -1}
-          className="flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-bold text-[#1A0D04] bg-gradient-to-r from-[#F7D99A] via-[#E5B869] to-[#C5913D] border border-white/30 shadow-2xl shadow-black/80 hover:-translate-y-1 active:translate-y-0 transition-transform duration-200 cursor-pointer max-w-full"
+          className="flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] border border-white/20 shadow-2xl hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer max-w-full"
           aria-label={
             totalOrderCount > 0
               ? `Ver tu pedido (${totalOrderCount} productos)`
@@ -1211,15 +1104,17 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         >
           {totalOrderCount > 0 ? (
             <>
-              <ClipboardList className="w-4 h-4 flex-shrink-0" />
-              <span className="tracking-wide truncate">
-                Tu pedido ({totalOrderCount}) • ${totalOrderAmount} CUP
+              <ClipboardList className="w-4 h-4 shrink-0" />
+              <span className="tracking-wide truncate tabular-nums">
+                Tu pedido ({totalOrderCount}) · ${totalOrderAmount} CUP
               </span>
             </>
           ) : (
             <>
-              <Phone className="w-4 h-4 fill-current flex-shrink-0" />
-              <span className="tracking-wide whitespace-nowrap">Pedir • {orderPhone}</span>
+              <Phone className="w-4 h-4 fill-current shrink-0" />
+              <span className="tracking-wide whitespace-nowrap tabular-nums">
+                Pedir · {orderPhone}
+              </span>
             </>
           )}
         </button>
