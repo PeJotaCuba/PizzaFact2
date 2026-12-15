@@ -2,6 +2,8 @@ import { ConvexReactClient } from 'convex/react';
 
 declare const __CONVEX_PUBLIC_URL__: string;
 
+export const FALLBACK_CONVEX_URL = 'https://efficient-toucan-586.convex.cloud';
+
 function readPublicConvexUrl(): string {
   const fromViteEnv =
     typeof import.meta !== 'undefined' && import.meta.env
@@ -10,8 +12,8 @@ function readPublicConvexUrl(): string {
   const fromDefine =
     typeof __CONVEX_PUBLIC_URL__ !== 'undefined' ? __CONVEX_PUBLIC_URL__ : undefined;
 
-  const candidate = (fromViteEnv || fromDefine || '').trim();
-  if (!candidate) return '';
+  const candidate = (fromViteEnv || fromDefine || FALLBACK_CONVEX_URL).trim();
+  if (!candidate) return FALLBACK_CONVEX_URL;
 
   try {
     const parsed = new URL(candidate);
@@ -19,9 +21,9 @@ function readPublicConvexUrl(): string {
       return candidate;
     }
   } catch {
-    return '';
+    return FALLBACK_CONVEX_URL;
   }
-  return '';
+  return FALLBACK_CONVEX_URL;
 }
 
 export const PUBLIC_CONVEX_URL = readPublicConvexUrl();

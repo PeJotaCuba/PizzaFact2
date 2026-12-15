@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     process.env.VITE_CONVEX_URL ||
     env.CONVEX_URL ||
     process.env.CONVEX_URL ||
-    '';
+    'https://efficient-toucan-586.convex.cloud';
 
   return {
     plugins: [react(), tailwindcss()],
