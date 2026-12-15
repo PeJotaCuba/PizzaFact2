@@ -1,7 +1,8 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAdmin } from './lib/auth';
+import { requireModulePermission } from './lib/auth';
 import {
+  normalizeOptionalString,
   requireNonEmptyString,
   validateHttpUrl,
   validatePhoneDigits,
@@ -18,11 +19,33 @@ export const getSiteSettings = query({
   },
 });
 
+export const getSiteSettingsAdmin = query({
+  args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'siteSettings',
+      operation: 'read',
+    });
+    return await ctx.db
+      .query('siteSettings')
+      .withIndex('by_key', (q) => q.eq('key', 'default'))
+      .unique();
+  },
+});
+
 export const updateSiteSettings = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     businessName: v.optional(v.string()),
     shortName: v.optional(v.string()),
     heroHeadline: v.optional(v.string()),
+    address: v.optional(v.union(v.string(), v.null())),
     city: v.optional(v.string()),
     country: v.optional(v.string()),
     locationLabel: v.optional(v.string()),
@@ -44,7 +67,12 @@ export const updateSiteSettings = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'siteSettings',
+      operation: 'update',
+    });
 
     const existing = await ctx.db
       .query('siteSettings')
@@ -68,6 +96,13 @@ export const updateSiteSettings = mutation({
       args.whatsappCountryCode !== undefined
         ? validatePhoneDigits(args.whatsappCountryCode, 'whatsappCountryCode').slice(0, 4)
         : existing.whatsappCountryCode;
+
+    const nextAddress =
+      args.address === null
+        ? undefined
+        : args.address !== undefined
+          ? normalizeOptionalString(args.address, 'address', 240)
+          : existing.address;
 
     const nextBrandAssets = args.brandAssets
       ? {
@@ -102,6 +137,7 @@ export const updateSiteSettings = mutation({
         args.heroHeadline !== undefined
           ? requireNonEmptyString(args.heroHeadline, 'heroHeadline', 200)
           : existing.heroHeadline,
+      address: nextAddress,
       city:
         args.city !== undefined
           ? requireNonEmptyString(args.city, 'city', 80)

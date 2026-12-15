@@ -1,6 +1,6 @@
 {
-  "name": "Coffee Bar Romeo y Julieta",
-  "description": "Landing page oficial de Coffee Bar Romeo y Julieta en Bayamo, Cuba. Café artesanal, pizzas, hamburguesas y pedidos a domicilio.",
+  "name": "Pizza Factory",
+  "description": "Landing page oficial de Pizza Factory en Bayamo, Cuba. El sabor se fabrica aquí.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

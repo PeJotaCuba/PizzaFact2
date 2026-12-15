@@ -1,6 +1,26 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
+export const modulePermissionValidator = v.object({
+  read: v.boolean(),
+  create: v.boolean(),
+  update: v.boolean(),
+  delete: v.boolean(),
+});
+
+export const permissionsMapValidator = v.object({
+  menu: modulePermissionValidator,
+  categories: modulePermissionValidator,
+  dailyOffers: modulePermissionValidator,
+  featuredProducts: modulePermissionValidator,
+  schedules: modulePermissionValidator,
+  siteSettings: modulePermissionValidator,
+  users: modulePermissionValidator,
+  devices: modulePermissionValidator,
+  updates: modulePermissionValidator,
+  files: modulePermissionValidator,
+});
+
 export default defineSchema({
   categories: defineTable({
     slug: v.string(),
@@ -81,6 +101,8 @@ export default defineSchema({
     eyebrowLabel: v.string(),
     locationBadge: v.string(),
     ctaSubtitle: v.string(),
+    startsAt: v.optional(v.number()),
+    endsAt: v.optional(v.number()),
     isActive: v.boolean(),
     sortOrder: v.number(),
     updatedAt: v.number(),
@@ -104,6 +126,7 @@ export default defineSchema({
     businessName: v.string(),
     shortName: v.string(),
     heroHeadline: v.string(),
+    address: v.optional(v.string()),
     city: v.string(),
     country: v.string(),
     locationLabel: v.string(),
@@ -124,4 +147,109 @@ export default defineSchema({
     }),
     updatedAt: v.number(),
   }).index('by_key', ['key']),
+
+  users: defineTable({
+    username: v.string(),
+    displayName: v.string(),
+    pinHash: v.string(),
+    pinSalt: v.string(),
+    role: v.union(
+      v.literal('ADMINISTRADOR'),
+      v.literal('GERENTE'),
+      v.literal('DEPENDIENTE')
+    ),
+    permissions: permissionsMapValidator,
+    isActive: v.boolean(),
+    maxDevices: v.optional(v.number()),
+    failedAttempts: v.number(),
+    lockedUntil: v.optional(v.number()),
+    mustChangePin: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_username', ['username']),
+
+  devices: defineTable({
+    installationId: v.string(),
+    userId: v.id('users'),
+    deviceName: v.string(),
+    platform: v.string(),
+    appVersion: v.optional(v.string()),
+    isAuthorized: v.boolean(),
+    lastSeenAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index('by_installation_user', ['installationId', 'userId'])
+    .index('by_installation', ['installationId'])
+    .index('by_user', ['userId']),
+
+  sessions: defineTable({
+    userId: v.id('users'),
+    deviceId: v.id('devices'),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    lastUsedAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_token_hash', ['tokenHash'])
+    .index('by_user', ['userId'])
+    .index('by_device', ['deviceId']),
+
+  securityPolicies: defineTable({
+    key: v.string(),
+    defaultMaxDevicesPerUser: v.number(),
+    sessionTtlMs: v.number(),
+    maxFailedPinAttempts: v.number(),
+    lockoutDurationMs: v.number(),
+    customizedByUser: v.optional(v.boolean()),
+    updatedAt: v.number(),
+  }).index('by_key', ['key']),
+
+  appReleases: defineTable({
+    versionCode: v.number(),
+    versionName: v.string(),
+    releaseNotes: v.string(),
+    downloadUrl: v.optional(v.string()),
+    apkStorageId: v.optional(v.id('_storage')),
+    isMandatory: v.boolean(),
+    isActive: v.boolean(),
+    publishedAt: v.number(),
+    publishedByUserId: v.optional(v.id('users')),
+  }).index('by_version_code', ['versionCode']),
+
+  pinRecoveryTokens: defineTable({
+    userId: v.id('users'),
+    codeHash: v.string(),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+    issuedByUserId: v.optional(v.id('users')),
+    createdAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_code_hash', ['codeHash']),
+
+  pinRecoveryRequests: defineTable({
+    userId: v.id('users'),
+    username: v.string(),
+    userDisplayName: v.string(),
+    userRole: v.union(
+      v.literal('ADMINISTRADOR'),
+      v.literal('GERENTE'),
+      v.literal('DEPENDIENTE')
+    ),
+    installationId: v.string(),
+    deviceName: v.string(),
+    note: v.optional(v.string()),
+    status: v.union(
+      v.literal('PENDING'),
+      v.literal('COMPLETED'),
+      v.literal('DISMISSED')
+    ),
+    createdAt: v.number(),
+    resolvedAt: v.optional(v.number()),
+    resolvedByUserId: v.optional(v.id('users')),
+  })
+    .index('by_status', ['status'])
+    .index('by_user', ['userId']),
 });

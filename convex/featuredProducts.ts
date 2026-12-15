@@ -1,10 +1,12 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAdmin } from './lib/auth';
+import { requireModulePermission } from './lib/auth';
 import { FEATURED_SECTION_KEY, requireSortOrder, validateSlug } from './lib/validators';
 
 export const listFeaturedProducts = query({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     sectionKey: v.optional(v.string()),
     includeUnavailable: v.optional(v.boolean()),
   },
@@ -13,6 +15,14 @@ export const listFeaturedProducts = query({
       ? args.sectionKey.trim().toLowerCase()
       : FEATURED_SECTION_KEY;
     const includeUnavailable = args.includeUnavailable ?? false;
+    if (args.sessionToken !== undefined || includeUnavailable) {
+      await requireModulePermission(ctx, {
+        sessionToken: args.sessionToken,
+        installationId: args.installationId,
+        module: 'featuredProducts',
+        operation: 'read',
+      });
+    }
 
     const entries = await ctx.db
       .query('featuredProducts')
@@ -25,8 +35,19 @@ export const listFeaturedProducts = query({
 
     const resolved = await Promise.all(
       entries.map(async (entry) => {
-        const menuItem = await ctx.db.get(entry.menuItemId);
-        const category = menuItem ? categoryById.get(menuItem.categoryId) ?? null : null;
+        const rawItem = await ctx.db.get(entry.menuItemId);
+        const storageUrl = rawItem?.storageId
+          ? await ctx.storage.getUrl(rawItem.storageId)
+          : null;
+        const menuItem = rawItem
+          ? {
+              ...rawItem,
+              imageUrl: storageUrl ?? undefined,
+              image: storageUrl ?? rawItem.image,
+              imageSmall: storageUrl ?? rawItem.imageSmall,
+            }
+          : null;
+        const category = rawItem ? categoryById.get(rawItem.categoryId) ?? null : null;
         return {
           _id: entry._id,
           sectionKey: entry.sectionKey,
@@ -57,11 +78,18 @@ export const listFeaturedProducts = query({
 
 export const setFeaturedProducts = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     sectionKey: v.optional(v.string()),
     menuItemIds: v.array(v.id('menuItems')),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'featuredProducts',
+      operation: 'update',
+    });
 
     const sectionKey = args.sectionKey
       ? validateSlug(args.sectionKey, 'sectionKey')
@@ -120,12 +148,19 @@ export const setFeaturedProducts = mutation({
 
 export const toggleFeaturedProduct = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     featuredId: v.id('featuredProducts'),
     isActive: v.boolean(),
     sortOrder: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'featuredProducts',
+      operation: 'update',
+    });
 
     const existing = await ctx.db.get(args.featuredId);
     if (!existing) {

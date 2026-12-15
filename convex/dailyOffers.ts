@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAdmin } from './lib/auth';
+import { requireModulePermission } from './lib/auth';
 import {
   DEFAULT_CURRENCY,
   normalizeOptionalString,
@@ -21,34 +21,72 @@ export const getActiveDailyOffer = query({
       .order('asc')
       .collect();
 
-    const active = activeOffers[0];
+    const now = Date.now();
+    const active =
+      activeOffers.find((offer) => {
+        const afterStart = offer.startsAt === undefined || offer.startsAt <= now;
+        const beforeEnd = offer.endsAt === undefined || offer.endsAt >= now;
+        return afterStart && beforeEnd;
+      }) ?? null;
+
     if (!active) return null;
 
     const menuItem = await ctx.db.get(active.menuItemId);
+    const offerStorageUrl = active.storageId
+      ? await ctx.storage.getUrl(active.storageId)
+      : menuItem?.storageId
+        ? await ctx.storage.getUrl(menuItem.storageId)
+        : null;
+
     return {
       ...active,
+      imageUrl: offerStorageUrl ?? undefined,
+      image: offerStorageUrl ?? active.image,
+      imageSmall: offerStorageUrl ?? active.imageSmall,
       menuItem,
     };
   },
 });
 
 export const listDailyOffers = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'dailyOffers',
+      operation: 'read',
+    });
     const offers = await ctx.db.query('dailyOffers').collect();
     return await Promise.all(
       offers
         .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map(async (offer) => ({
-          ...offer,
-          menuItem: await ctx.db.get(offer.menuItemId),
-        }))
+        .map(async (offer) => {
+          const menuItem = await ctx.db.get(offer.menuItemId);
+          const storageUrl = offer.storageId
+            ? await ctx.storage.getUrl(offer.storageId)
+            : menuItem?.storageId
+              ? await ctx.storage.getUrl(menuItem.storageId)
+              : null;
+          return {
+            ...offer,
+            imageUrl: storageUrl ?? undefined,
+            image: storageUrl ?? offer.image,
+            imageSmall: storageUrl ?? offer.imageSmall,
+            menuItem,
+          };
+        })
     );
   },
 });
 
 export const upsertDailyOffer = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     key: v.string(),
     menuItemId: v.id('menuItems'),
     name: v.optional(v.string()),
@@ -61,17 +99,24 @@ export const upsertDailyOffer = mutation({
     imageSmall: v.optional(v.string()),
     imageWidth: v.optional(v.number()),
     imageHeight: v.optional(v.number()),
-    storageId: v.optional(v.id('_storage')),
+    storageId: v.optional(v.union(v.id('_storage'), v.null())),
     tag: v.optional(v.union(v.string(), v.null())),
     badgeText: v.optional(v.string()),
     eyebrowLabel: v.optional(v.string()),
     locationBadge: v.optional(v.string()),
     ctaSubtitle: v.optional(v.string()),
+    startsAt: v.optional(v.union(v.number(), v.null())),
+    endsAt: v.optional(v.union(v.number(), v.null())),
     isActive: v.optional(v.boolean()),
     sortOrder: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'dailyOffers',
+      operation: 'update',
+    });
 
     const key = validateSlug(args.key, 'key');
     const menuItem = await ctx.db.get(args.menuItemId);
@@ -86,6 +131,30 @@ export const upsertDailyOffer = mutation({
       .query('dailyOffers')
       .withIndex('by_key', (q) => q.eq('key', key))
       .unique();
+
+    const nextStartsAt =
+      args.startsAt === null
+        ? undefined
+        : args.startsAt !== undefined
+          ? args.startsAt
+          : existing?.startsAt;
+    const nextEndsAt =
+      args.endsAt === null
+        ? undefined
+        : args.endsAt !== undefined
+          ? args.endsAt
+          : existing?.endsAt;
+
+    if (
+      nextStartsAt !== undefined &&
+      nextEndsAt !== undefined &&
+      nextEndsAt <= nextStartsAt
+    ) {
+      throw new ConvexError({
+        code: 'INVALID_ARGUMENT',
+        message: 'La fecha de fin de vigencia debe ser posterior a la de inicio.',
+      });
+    }
 
     const shouldBeActive = args.isActive ?? existing?.isActive ?? true;
     const now = Date.now();
@@ -105,6 +174,14 @@ export const upsertDailyOffer = mutation({
         : args.tag !== undefined
           ? normalizeOptionalString(args.tag, 'tag', 60)
           : menuItem.tag;
+
+    const nextStorageId =
+      args.storageId === null
+        ? undefined
+        : args.storageId !== undefined
+          ? args.storageId
+          : menuItem.storageId;
+    const storageUrl = nextStorageId ? await ctx.storage.getUrl(nextStorageId) : null;
 
     const payload = {
       key,
@@ -129,11 +206,13 @@ export const upsertDailyOffer = mutation({
           ? requireNonEmptyString(args.imageKey, 'imageKey', 120)
           : menuItem.imageKey,
       image:
-        args.image !== undefined ? validateSafeImageRef(args.image, 'image') : menuItem.image,
+        storageUrl ??
+        (args.image !== undefined ? validateSafeImageRef(args.image, 'image') : menuItem.image),
       imageSmall:
-        args.imageSmall !== undefined
+        storageUrl ??
+        (args.imageSmall !== undefined
           ? validateSafeImageRef(args.imageSmall, 'imageSmall')
-          : menuItem.imageSmall,
+          : menuItem.imageSmall),
       imageWidth:
         args.imageWidth !== undefined
           ? requirePositiveInteger(args.imageWidth, 'imageWidth')
@@ -142,7 +221,7 @@ export const upsertDailyOffer = mutation({
         args.imageHeight !== undefined
           ? requirePositiveInteger(args.imageHeight, 'imageHeight')
           : menuItem.imageHeight,
-      storageId: args.storageId !== undefined ? args.storageId : menuItem.storageId,
+      storageId: nextStorageId,
       tag: nextTag,
       badgeText:
         args.badgeText !== undefined
@@ -160,6 +239,8 @@ export const upsertDailyOffer = mutation({
         args.ctaSubtitle !== undefined
           ? requireNonEmptyString(args.ctaSubtitle, 'ctaSubtitle', 80)
           : existing?.ctaSubtitle ?? 'Llama y pide la tuya',
+      startsAt: nextStartsAt,
+      endsAt: nextEndsAt,
       isActive: shouldBeActive,
       sortOrder:
         args.sortOrder !== undefined
@@ -180,10 +261,17 @@ export const upsertDailyOffer = mutation({
 
 export const activateDailyOffer = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     dailyOfferId: v.id('dailyOffers'),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'dailyOffers',
+      operation: 'update',
+    });
 
     const target = await ctx.db.get(args.dailyOfferId);
     if (!target) {
@@ -208,10 +296,17 @@ export const activateDailyOffer = mutation({
 
 export const deactivateDailyOffer = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     dailyOfferId: v.id('dailyOffers'),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'dailyOffers',
+      operation: 'update',
+    });
 
     const target = await ctx.db.get(args.dailyOfferId);
     if (!target) {

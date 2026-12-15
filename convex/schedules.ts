@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAdmin } from './lib/auth';
+import { requireModulePermission } from './lib/auth';
 import {
   formatMinutes12h,
   normalizeOptionalString,
@@ -25,10 +25,20 @@ function generateTimeSlots(
 
 export const listSchedules = query({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     includeInactive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const includeInactive = args.includeInactive ?? false;
+    if (args.sessionToken !== undefined || includeInactive) {
+      await requireModulePermission(ctx, {
+        sessionToken: args.sessionToken,
+        installationId: args.installationId,
+        module: 'schedules',
+        operation: 'read',
+      });
+    }
     const rows = await ctx.db
       .query('schedules')
       .withIndex('by_sort_order')
@@ -93,6 +103,8 @@ export const getDeliveryTimeSlots = query({
 
 export const upsertSchedule = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     key: v.string(),
     title: v.string(),
     openTime24: v.string(),
@@ -109,7 +121,12 @@ export const upsertSchedule = mutation({
     sortOrder: v.number(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'schedules',
+      operation: 'update',
+    });
 
     const key = validateSlug(args.key, 'key');
     const title = requireNonEmptyString(args.title, 'title', 120);
@@ -195,11 +212,18 @@ export const upsertSchedule = mutation({
 
 export const toggleScheduleActive = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     scheduleId: v.id('schedules'),
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'schedules',
+      operation: 'update',
+    });
 
     const existing = await ctx.db.get(args.scheduleId);
     if (!existing) {

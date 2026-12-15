@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAdmin } from './lib/auth';
+import { requireModulePermission } from './lib/auth';
 import {
   requireNonEmptyString,
   requireSortOrder,
@@ -9,10 +9,20 @@ import {
 
 export const listCategories = query({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     includeUnavailable: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const includeUnavailable = args.includeUnavailable ?? false;
+    if (args.sessionToken !== undefined || includeUnavailable) {
+      await requireModulePermission(ctx, {
+        sessionToken: args.sessionToken,
+        installationId: args.installationId,
+        module: 'categories',
+        operation: 'read',
+      });
+    }
     const all = await ctx.db
       .query('categories')
       .withIndex('by_sort_order')
@@ -41,6 +51,8 @@ export const getCategoryBySlug = query({
 
 export const createCategory = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     slug: v.string(),
     name: v.string(),
     badgeLabel: v.string(),
@@ -48,7 +60,12 @@ export const createCategory = mutation({
     isAvailable: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'categories',
+      operation: 'create',
+    });
 
     const slug = validateSlug(args.slug, 'slug');
     const name = requireNonEmptyString(args.name, 'name', 120);
@@ -80,6 +97,8 @@ export const createCategory = mutation({
 
 export const updateCategory = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     categoryId: v.id('categories'),
     name: v.optional(v.string()),
     badgeLabel: v.optional(v.string()),
@@ -87,7 +106,12 @@ export const updateCategory = mutation({
     isAvailable: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'categories',
+      operation: 'update',
+    });
 
     const category = await ctx.db.get(args.categoryId);
     if (!category) {
@@ -137,11 +161,18 @@ export const updateCategory = mutation({
 
 export const toggleCategoryAvailability = mutation({
   args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
     categoryId: v.id('categories'),
     isAvailable: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'categories',
+      operation: 'update',
+    });
 
     const category = await ctx.db.get(args.categoryId);
     if (!category) {
@@ -157,5 +188,45 @@ export const toggleCategoryAvailability = mutation({
     });
 
     return await ctx.db.get(category._id);
+  },
+});
+
+export const deleteCategory = mutation({
+  args: {
+    sessionToken: v.optional(v.string()),
+    installationId: v.optional(v.string()),
+    categoryId: v.id('categories'),
+  },
+  handler: async (ctx, args) => {
+    await requireModulePermission(ctx, {
+      sessionToken: args.sessionToken,
+      installationId: args.installationId,
+      module: 'categories',
+      operation: 'delete',
+    });
+
+    const category = await ctx.db.get(args.categoryId);
+    if (!category) {
+      throw new ConvexError({
+        code: 'NOT_FOUND',
+        message: 'No se encontró la categoría solicitada.',
+      });
+    }
+
+    const linkedItems = await ctx.db
+      .query('menuItems')
+      .withIndex('by_category_order', (q) => q.eq('categoryId', args.categoryId))
+      .take(1);
+
+    if (linkedItems.length > 0) {
+      throw new ConvexError({
+        code: 'FAILED_PRECONDITION',
+        message:
+          'No se puede eliminar la categoría porque tiene productos asociados. Reasigna o elimina los productos primero.',
+      });
+    }
+
+    await ctx.db.delete(args.categoryId);
+    return { deletedId: args.categoryId };
   },
 });
