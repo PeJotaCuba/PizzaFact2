@@ -288,7 +288,7 @@ export function useDailyOfferConvex(): DailyOfferQueryResult {
 
 export function useFeaturedProductsConvex(): FeaturedProductsQueryResult {
   const rawFeatured = useQuery(api.featuredProducts.listFeaturedProducts, {
-    sectionKey: FEATURED_HOME_SECTION_KEY,
+    sectionKey: 'especialidades',
     includeUnavailable: false,
   });
 

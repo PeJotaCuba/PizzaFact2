@@ -413,7 +413,7 @@ function RestaurantAppShell({
       : `${effectiveSettings.businessName} | ${effectiveSettings.heroHeadline} — ${effectiveSettings.city}`;
     const description = isMenuPage
       ? `Explora la carta completa de ${effectiveSettings.businessName} en ${effectiveSettings.city} con precios en ${effectiveSettings.currency}. Pide al ${effectiveSettings.orderPhone}.`
-      : `Disfruta pizzas recién horneadas, espaguetis, hamburguesas y café en ${effectiveSettings.businessName}, ${effectiveSettings.city}. ${effectiveSettings.heroHeadline}. Pedidos a domicilio al ${effectiveSettings.orderPhone}.`;
+      : `Disfruta pizzas recién horneadas, espaguetis, hamburguesas y bebidas frías en ${effectiveSettings.businessName}, ${effectiveSettings.city}. ${effectiveSettings.heroHeadline}. Pedidos a domicilio al ${effectiveSettings.orderPhone}.`;
 
     document.title = title;
 
@@ -988,7 +988,7 @@ function RestaurantAppShell({
                       </h1>
 
                       <p className="text-sm sm:text-base text-[#E6DFD7] leading-relaxed">
-                        Pizzas doradas al salir del horno, espaguetis calientes, hamburguesas generosas y café recién colado. Un punto de encuentro para disfrutar en el local o recibir caliente en casa.
+                        Pizzas con abundante queso al salir del horno, espaguetis calientes, hamburguesas generosas y bebidas bien frías. Un punto de encuentro para disfrutar en el local o recibir caliente en casa.
                       </p>
                     </div>
 
@@ -1137,7 +1137,7 @@ function RestaurantAppShell({
                         Horneado y al momento
                       </h3>
                       <p className="text-sm text-[#575049] leading-relaxed mb-6">
-                        Pizzas con borde dorado, espaguetis con salsa casera y hamburguesas calientes recién salidas de cocina.
+                        Pizzas con abundante queso, espaguetis con salsa casera y variedad de agregados para todos los gustos.
                       </p>
                     </div>
                     <div className="pt-4 border-t border-[#EEE8E0]">
@@ -1154,10 +1154,10 @@ function RestaurantAppShell({
                         <Utensils className="w-6 h-6" />
                       </div>
                       <h3 className="font-serif text-xl font-bold text-[#1C1B19] mb-2.5">
-                        Café y bebidas frías
+                        Bebidas frías
                       </h3>
                       <p className="text-sm text-[#575049] leading-relaxed mb-6">
-                        Café expreso recién colado, batidos naturales y opciones refrescantes para acompañar cada merienda o cena.
+                        Refrescos gaseados, jugos de cajita, maltas y cervezas bien frías para acompañar cada pedido.
                       </p>
                     </div>
                     <div className="pt-4 border-t border-[#EEE8E0]">
@@ -1438,7 +1438,7 @@ function RestaurantAppShell({
                 </div>
               </div>
               <p className="text-sm text-[#C8C0B7] leading-relaxed max-w-md">
-                Pizzas artesanales, espaguetis, hamburguesas y café recién colado
+                Pizzas artesanales, espaguetis, hamburguesas y bebidas bien frías
                 {city ? ` en ${city}` : ''}.
               </p>
             </div>
