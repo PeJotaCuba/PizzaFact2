@@ -16,6 +16,7 @@ import type * as data_initialData from "../data/initialData.js";
 import type * as devices from "../devices.js";
 import type * as featuredProducts from "../featuredProducts.js";
 import type * as files from "../files.js";
+import type * as landing from "../landing.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_permissions from "../lib/permissions.js";
@@ -41,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   devices: typeof devices;
   featuredProducts: typeof featuredProducts;
   files: typeof files;
+  landing: typeof landing;
   "lib/auth": typeof lib_auth;
   "lib/crypto": typeof lib_crypto;
   "lib/permissions": typeof lib_permissions;

@@ -11,9 +11,9 @@ function toHex(bytes: Uint8Array): string {
     .join('');
 }
 
-function fromHex(hex: string): Uint8Array {
+function fromHex(hex: string): Uint8Array<ArrayBuffer> {
   const clean = hex.trim();
-  const out = new Uint8Array(clean.length / 2);
+  const out = new Uint8Array(new ArrayBuffer(clean.length / 2));
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
   }
