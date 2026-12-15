@@ -1,0 +1,356 @@
+import coffeeCupSmallSrc from '../assets/images/cafe_cubano_cup_320.webp';
+import coffeeCupSrc from '../assets/images/cafe_cubano_cup_720.webp';
+import burgerSmallSrc from '../assets/images/super_hamburguesa_320.webp';
+import burgerSrc from '../assets/images/super_hamburguesa_720.webp';
+import pizzaSmallSrc from '../assets/images/pizza_mortadella_320.webp';
+import pizzaSrc from '../assets/images/pizza_mortadella_720.webp';
+import spaghettiSmallSrc from '../assets/images/espagueti_caliente_320.webp';
+import spaghettiSrc from '../assets/images/espagueti_caliente_720.webp';
+import spaghettiLargeSrc from '../assets/images/espagueti_caliente_1280.webp';
+import nectysLogoSrc from '../assets/images/nectys.webp';
+
+export interface MenuCategoryItem {
+  id: string;
+  docId?: string;
+  label: string;
+  badgeLabel?: string;
+  sortOrder?: number;
+}
+
+export interface MenuItem {
+  id: string;
+  category: string;
+  categoryId?: string;
+  categoryLabel: string;
+  name: string;
+  description: string;
+  price: number;
+  currency?: string;
+  image: string;
+  imageSmall: string;
+  imageWidth: number;
+  imageHeight: number;
+  tag?: string;
+  sortOrder?: number;
+  isSpecialty?: boolean;
+  isDailyOffer?: boolean;
+}
+
+export interface OrderItem {
+  item: MenuItem;
+  quantity: number;
+}
+
+export interface ScheduleInfo {
+  key: string;
+  title: string;
+  openTime24: string;
+  closeTime24: string;
+  openTimeDisplay: string;
+  closeTimeDisplay: string;
+  openMinutes: number;
+  closeMinutes: number;
+  slotIntervalMinutes: number;
+  allowAsapOption: boolean;
+  asapLabel: string;
+  quickPresets: string[];
+  slots: string[];
+  advisoryText?: string;
+  isActive: boolean;
+}
+
+export interface DailyOfferData {
+  item: MenuItem;
+  badgeText: string;
+  eyebrowLabel: string;
+  locationBadge: string;
+  ctaSubtitle: string;
+  isActive: boolean;
+}
+
+export interface SiteSettingsData {
+  businessName: string;
+  shortName: string;
+  heroHeadline: string;
+  city: string;
+  country: string;
+  locationLabel: string;
+  orderPhone: string;
+  whatsappCountryCode: string;
+  whatsappNumber: string;
+  facebookName: string;
+  facebookUrl: string;
+  currency: string;
+  publicUrl: string;
+  brandAssets: {
+    logo: string;
+    heroLogo: string;
+    bannerImage: string;
+    bannerImageSmall: string;
+    developerLogo: string;
+    ogImage: string;
+  };
+}
+
+export function buildTimeSlotsFromRange(
+  openMinutes: number,
+  closeMinutes: number,
+  intervalMinutes = 15
+): string[] {
+  const slots: string[] = [];
+  const safeInterval = intervalMinutes > 0 ? intervalMinutes : 15;
+  for (let minutes = openMinutes; minutes <= closeMinutes; minutes += safeInterval) {
+    const hour24 = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    const period = hour24 >= 12 ? 'pm' : 'am';
+    const hour12 = hour24 === 0 ? 12 : hour24 > 12 ? hour24 - 12 : hour24;
+    slots.push(`${hour12}:${mins.toString().padStart(2, '0')} ${period}`);
+  }
+  return slots;
+}
+
+export const FALLBACK_SITE_SETTINGS: SiteSettingsData = {
+  businessName: 'Pizza Factory',
+  shortName: 'Pizza Factory',
+  heroHeadline: 'El sabor se fabrica aquí',
+  city: 'Bayamo',
+  country: 'Cuba',
+  locationLabel: 'Calle Zenea, esquina Amado Estévez, Bayamo, Cuba',
+  orderPhone: '54413935',
+  whatsappCountryCode: '53',
+  whatsappNumber: '5354413935',
+  facebookName: 'Pizza Factory',
+  facebookUrl: 'https://www.facebook.com/profile.php?id=61594385480056',
+  currency: 'CUP',
+  publicUrl: 'https://romeoyjulieta.vercel.app/',
+  brandAssets: {
+    logo: '/assets/Logo.png',
+    heroLogo: '/assets/Logo.png',
+    bannerImage: spaghettiLargeSrc,
+    bannerImageSmall: spaghettiSrc,
+    developerLogo: nectysLogoSrc,
+    ogImage: '/assets/fondohero.jpeg',
+  },
+};
+
+export const FALLBACK_LOCAL_SCHEDULE: ScheduleInfo = {
+  key: 'local',
+  title: 'Horario',
+  openTime24: '08:30',
+  closeTime24: '22:30',
+  openTimeDisplay: '8:30 am',
+  closeTimeDisplay: '10:30 pm',
+  openMinutes: 8 * 60 + 30,
+  closeMinutes: 22 * 60 + 30,
+  slotIntervalMinutes: 15,
+  allowAsapOption: false,
+  asapLabel: 'Lo antes posible',
+  quickPresets: [],
+  slots: [],
+  advisoryText: 'Horario del local: 8:30 am — 10:30 pm.',
+  isActive: true,
+};
+
+export const FALLBACK_DELIVERY_SCHEDULE: ScheduleInfo = {
+  key: 'delivery',
+  title: 'Horario de domicilio',
+  openTime24: '10:00',
+  closeTime24: '18:00',
+  openTimeDisplay: '10:00 am',
+  closeTimeDisplay: '6:00 pm',
+  openMinutes: 10 * 60,
+  closeMinutes: 18 * 60,
+  slotIntervalMinutes: 15,
+  allowAsapOption: true,
+  asapLabel: 'Lo antes posible',
+  quickPresets: ['Lo antes posible', '10:00 am', '12:00 pm', '2:00 pm', '4:00 pm', '5:30 pm'],
+  slots: buildTimeSlotsFromRange(10 * 60, 18 * 60, 15),
+  advisoryText: 'Domicilio en Bayamo de 10:00 am a 6:00 pm',
+  isActive: true,
+};
+
+export const MENU_CATEGORIES: MenuCategoryItem[] = [
+  { id: 'all', label: 'Todos' },
+  {
+    id: 'bocaditos',
+    label: 'Hamburguesas y Bocaditos',
+    badgeLabel: 'HAMBURGUESAS Y BOCADITOS',
+  },
+  { id: 'pizzas', label: 'Pizzas y Espaguetis', badgeLabel: 'PIZZAS Y ESPAGUETIS' },
+  { id: 'bebidas', label: 'Bebidas y Dulces', badgeLabel: 'BEBIDAS Y DULCES' },
+];
+
+export const MENU_ITEMS: MenuItem[] = [
+  // Bocaditos y Hamburguesas
+  {
+    id: 'bocadito-1',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Súper Hamburguesa',
+    description: 'Generosa, jugosa y con todo el sabor de la casa. Para un hambre de verdad con queso derretido.',
+    price: 800,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    tag: 'De la casa',
+    isSpecialty: true,
+    isDailyOffer: true,
+  },
+  {
+    id: 'bocadito-2',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Hamburguesa Clásica',
+    description: 'Carne sazonada en casa, vegetales frescos y salsas sobre pan suave ligeramente tostado.',
+    price: 500,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+  {
+    id: 'bocadito-3',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Bocadito de Pasta Casera',
+    description: 'Pan crujiente relleno de nuestra pasta untable tradicional con receta de la abuela.',
+    price: 200,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    tag: 'El de siempre',
+  },
+  {
+    id: 'bocadito-4',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Bocadito de Jamón y Queso',
+    description: 'Prensado en caliente hasta que el queso se derrite por completo sobre las lonjas de jamón.',
+    price: 300,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+  {
+    id: 'bocadito-5',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Bocadito Especial Gratinado',
+    description: 'Doble porción de ingredientes calientes con queso gratinado en horno para merendar con gusto.',
+    price: 400,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+  {
+    id: 'bocadito-6',
+    category: 'bocaditos',
+    categoryLabel: 'HAMBURGUESAS Y BOCADITOS',
+    name: 'Sándwich Cubano Tradicional',
+    description: 'Pan prensado y crujiente, combinación balanceada y el toque de mostaza tradicional.',
+    price: 450,
+    image: burgerSrc,
+    imageSmall: burgerSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    tag: 'Para compartir',
+  },
+
+  // Pizzas y Espaguetis
+  {
+    id: 'pizza-1',
+    category: 'pizzas',
+    categoryLabel: 'PIZZAS Y ESPAGUETIS',
+    name: 'Pizza de Queso Napolitana',
+    description: 'Masa artesanal con salsa de tomate casera y abundante queso fundido recién salida del horno.',
+    price: 250,
+    image: pizzaSrc,
+    imageSmall: pizzaSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    isSpecialty: true,
+  },
+  {
+    id: 'pizza-2',
+    category: 'pizzas',
+    categoryLabel: 'PIZZAS Y ESPAGUETIS',
+    name: 'Pizza de Mortadella',
+    description: 'Abundante queso derretido y mortadella. Sencilla, deliciosa y recién salida del horno.',
+    price: 350,
+    image: pizzaSrc,
+    imageSmall: pizzaSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    tag: 'La favorita',
+    isSpecialty: true,
+  },
+  {
+    id: 'pizza-3',
+    category: 'pizzas',
+    categoryLabel: 'PIZZAS Y ESPAGUETIS',
+    name: 'Espagueti Casero con Salsa',
+    description: 'Abundante, caliente y con salsa de la casa. El favorito de la familia servido con queso.',
+    price: 500,
+    image: spaghettiSrc,
+    imageSmall: spaghettiSmallSrc,
+    imageWidth: 720,
+    imageHeight: 402,
+    tag: 'Para compartir',
+    isSpecialty: true,
+  },
+  {
+    id: 'pizza-4',
+    category: 'pizzas',
+    categoryLabel: 'PIZZAS Y ESPAGUETIS',
+    name: 'Agregados: Mortadella y Doble Queso',
+    description: 'Personaliza tu pizza o espagueti al llamar: añade mortadella extra o doble capa de queso.',
+    price: 150,
+    image: pizzaSrc,
+    imageSmall: pizzaSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+
+  // Bebidas y Dulces
+  {
+    id: 'bebida-1',
+    category: 'bebidas',
+    categoryLabel: 'BEBIDAS Y DULCES',
+    name: 'Refresco Gaseado Frío',
+    description: 'Enlatado bien frío para acompañar tus pizzas y espaguetis recién salidos del horno.',
+    price: 250,
+    image: coffeeCupSrc,
+    imageSmall: coffeeCupSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+  {
+    id: 'bebida-2',
+    category: 'bebidas',
+    categoryLabel: 'BEBIDAS Y DULCES',
+    name: 'Jugo de Cajita Frío',
+    description: 'Jugo de cajita bien frío, práctico y refrescante para disfrutar en cualquier momento.',
+    price: 200,
+    image: coffeeCupSrc,
+    imageSmall: coffeeCupSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+  },
+  {
+    id: 'bebida-3',
+    category: 'bebidas',
+    categoryLabel: 'BEBIDAS Y DULCES',
+    name: 'Malta y Cerveza Fría',
+    description: 'Opciones enlatadas bien heladas para compartir en el local o recibir junto a tu pedido.',
+    price: 300,
+    image: coffeeCupSrc,
+    imageSmall: coffeeCupSmallSrc,
+    imageWidth: 720,
+    imageHeight: 538,
+    tag: 'Bien fría',
+  },
+];

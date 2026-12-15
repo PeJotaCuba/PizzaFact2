@@ -1,0 +1,19 @@
+# Dependencies & Cache
+node_modules
+dist
+build
+.cache
+
+# Environment local files (do not leak local secrets)
+.env
+.env.local
+.env.*.local
+
+# Version control & internal tools
+.git
+.github
+skills/
+.aistudio/
+*.log
+.DS_Store
+bun.lock
