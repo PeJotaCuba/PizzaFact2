@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ClipboardList,
   Coffee,
@@ -12,11 +13,23 @@ import {
   Wine,
   X,
 } from 'lucide-react';
-import { MenuCategoryItem, MenuItem, OrderItem } from '../data/menuData';
-import { useMenuCatalogConvex, useMenuCatalogFallback } from '../hooks/useRestaurantData';
+import {
+  FALLBACK_SITE_SETTINGS,
+  MenuCategoryItem,
+  MenuItem,
+  OrderItem,
+  SiteSettingsData,
+} from '../data/menuData';
+import {
+  QueryLoadStatus,
+  useMenuCatalogConvex,
+  useMenuCatalogFallback,
+} from '../hooks/useRestaurantData';
+import { ConvexErrorBoundary, formatConvexQueryError } from './ConvexErrorBoundary';
 
 interface FullMenuPageProps {
   useConvex?: boolean;
+  siteSettings?: SiteSettingsData | null;
   orderItems: OrderItem[];
   onAddItem: (item: MenuItem) => void;
   onOpenOrderReview: () => void;
@@ -24,6 +37,7 @@ interface FullMenuPageProps {
 }
 
 interface FullMenuContentProps extends Omit<FullMenuPageProps, 'useConvex'> {
+  status: QueryLoadStatus;
   categories: MenuCategoryItem[];
   items: MenuItem[];
 }
@@ -38,36 +52,64 @@ function getCategoryIcon(categoryId: string) {
       return <Sandwich className="w-5 h-5" />;
     case 'bebidas':
       return <Wine className="w-5 h-5" />;
+    case 'agregados':
+      return <Plus className="w-5 h-5" />;
     default:
       return <Utensils className="w-5 h-5" />;
   }
 }
 
 const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
-  ({ categories, items, orderItems, onAddItem, onOpenOrderReview, onNavigateHome }) => {
+  ({
+    status,
+    siteSettings,
+    categories,
+    items,
+    orderItems,
+    onAddItem,
+    onOpenOrderReview,
+    onNavigateHome,
+  }) => {
     const [activeCategory, setActiveCategory] = useState<string>('all');
     const [searchQuery, setSearchQuery] = useState<string>('');
 
-    const resolvedCategory = useMemo(() => {
-      if (activeCategory === 'all') return 'all';
-      return categories.some((cat) => cat.id === activeCategory) ? activeCategory : 'all';
+    const effectiveSettings = siteSettings ?? FALLBACK_SITE_SETTINGS;
+    const brandName = effectiveSettings.businessName;
+    const brandLogo = effectiveSettings.brandAssets.logo;
+    const defaultCurrency = effectiveSettings.currency || 'CUP';
+
+    const resolvedCategoryObj = useMemo(() => {
+      if (activeCategory === 'all') return null;
+      return categories.find((cat) => cat.id === activeCategory) ?? null;
     }, [activeCategory, categories]);
+
+    const resolvedCategory = resolvedCategoryObj ? resolvedCategoryObj.id : 'all';
 
     const countByCategory = useMemo(() => {
       const counts = new Map<string, number>();
       counts.set('all', items.length);
-      for (const item of items) {
-        counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+      for (const cat of categories) {
+        if (cat.id === 'all') continue;
+        const count = items.filter(
+          (item) =>
+            (cat.docId && item.categoryId && item.categoryId === cat.docId) ||
+            item.category === cat.id
+        ).length;
+        counts.set(cat.id, count);
       }
       return counts;
-    }, [items]);
+    }, [categories, items]);
 
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     const filteredItems = useMemo(() => {
       return items.filter((item) => {
         const matchesCategory =
-          resolvedCategory === 'all' || item.category === resolvedCategory;
+          resolvedCategory === 'all' ||
+          (resolvedCategoryObj?.docId &&
+            item.categoryId &&
+            item.categoryId === resolvedCategoryObj.docId) ||
+          item.category === resolvedCategory;
         if (!matchesCategory) return false;
         if (!normalizedQuery) return true;
         return (
@@ -76,12 +118,11 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
           item.categoryLabel.toLowerCase().includes(normalizedQuery)
         );
       });
-    }, [items, resolvedCategory, normalizedQuery]);
+    }, [items, resolvedCategory, resolvedCategoryObj, normalizedQuery]);
 
     const categoryLabel = useMemo(() => {
-      const activeCategoryObj = categories.find((c) => c.id === resolvedCategory);
-      return activeCategoryObj ? activeCategoryObj.label : 'Todos';
-    }, [categories, resolvedCategory]);
+      return resolvedCategoryObj ? resolvedCategoryObj.label : 'Todos';
+    }, [resolvedCategoryObj]);
 
     const { totalCount, totalAmount, qtyById } = useMemo(() => {
       const map = new Map<string, number>();
@@ -95,7 +136,12 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
       return { totalCount: count, totalAmount: amount, qtyById: map };
     }, [orderItems]);
 
-    const visibleCategoryCount = Math.max(0, categories.length - 1);
+    const visibleCategoryCount = useMemo(
+      () => categories.filter((cat) => cat.id !== 'all').length,
+      [categories]
+    );
+
+    const isLoading = status === 'loading';
 
     return (
       <section
@@ -125,12 +171,12 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                 La Carta
               </h1>
               <img
-                src="/assets/Logo.png"
+                src={brandLogo}
                 width={1600}
                 height={1600}
                 loading="eager"
                 decoding="async"
-                alt="Logo de Pizza Factory"
+                alt={`Logo de ${brandName}`}
                 className="w-11 h-11 sm:w-14 sm:h-14 aspect-square object-contain shrink-0"
               />
             </div>
@@ -148,7 +194,7 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                 <ClipboardList className="w-4 h-4 shrink-0" />
                 <span>
                   {totalCount > 0
-                    ? `Revisar pedido (${totalCount}) · $${totalAmount} CUP`
+                    ? `Revisar pedido (${totalCount}) · $${totalAmount} ${defaultCurrency}`
                     : 'Solicitar pedido'}
                 </span>
               </button>
@@ -161,54 +207,76 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
               <Flame className="w-3.5 h-3.5 text-[#EB8C00] shrink-0" />
               <span>Seleccionar categoría</span>
             </div>
-            <span className="text-xs font-medium text-[#78716C] tabular-nums">
-              {visibleCategoryCount} {visibleCategoryCount === 1 ? 'categoría' : 'categorías'}
-            </span>
+            {!isLoading && (
+              <span className="text-xs font-medium text-[#78716C] tabular-nums">
+                {visibleCategoryCount} {visibleCategoryCount === 1 ? 'categoría' : 'categorías'}
+              </span>
+            )}
           </div>
 
           {/* Category Cards Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
-            {categories.map((cat) => {
-              const isActive = resolvedCategory === cat.id;
-              const itemCount = countByCategory.get(cat.id) ?? 0;
-              return (
-                <button
-                  type="button"
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`text-left rounded-2xl p-4 border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] ${
-                    isActive
-                      ? 'bg-[#C83223] text-white border-[#B2281A] shadow-md'
-                      : 'bg-white text-[#1C1B19] border-[#E7E1D8] hover:border-[#C83223]/45 shadow-sm'
-                  }`}
+          {isLoading ? (
+            <div
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6"
+              aria-label="Cargando categorías"
+            >
+              {[...Array(5)].map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl p-4 border border-[#E7E1D8] bg-white min-h-[112px] animate-pulse flex flex-col justify-between"
                 >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${
-                      isActive ? 'bg-white/15 text-white' : 'bg-[#F4EFEA] text-[#575049]'
+                  <div className="w-10 h-10 rounded-xl bg-[#F0EAE1]" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-24 rounded bg-[#F0EAE1]" />
+                    <div className="h-3 w-16 rounded bg-[#F4EFEA]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : categories.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
+              {categories.map((cat) => {
+                const isActive = resolvedCategory === cat.id;
+                const itemCount = countByCategory.get(cat.id) ?? 0;
+                return (
+                  <button
+                    type="button"
+                    key={cat.docId ?? cat.id}
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`text-left rounded-2xl p-4 border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] ${
+                      isActive
+                        ? 'bg-[#C83223] text-white border-[#B2281A] shadow-md'
+                        : 'bg-white text-[#1C1B19] border-[#E7E1D8] hover:border-[#C83223]/45 shadow-sm'
                     }`}
                   >
-                    {getCategoryIcon(cat.id)}
-                  </div>
-                  <div className="space-y-0.5">
                     <div
-                      className={`font-serif text-sm sm:text-base font-bold leading-snug ${
-                        isActive ? 'text-white' : 'text-[#1C1B19]'
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${
+                        isActive ? 'bg-white/15 text-white' : 'bg-[#F4EFEA] text-[#575049]'
                       }`}
                     >
-                      {cat.label}
+                      {getCategoryIcon(cat.id)}
                     </div>
-                    <div
-                      className={`text-xs tabular-nums ${
-                        isActive ? 'text-white/85' : 'text-[#78716C]'
-                      }`}
-                    >
-                      {itemCount} {itemCount === 1 ? 'variedad' : 'variedades'}
+                    <div className="space-y-0.5">
+                      <div
+                        className={`font-serif text-sm sm:text-base font-bold leading-snug ${
+                          isActive ? 'text-white' : 'text-[#1C1B19]'
+                        }`}
+                      >
+                        {cat.label}
+                      </div>
+                      <div
+                        className={`text-xs tabular-nums ${
+                          isActive ? 'text-white/85' : 'text-[#78716C]'
+                        }`}
+                      >
+                        {itemCount} {itemCount === 1 ? 'variedad' : 'variedades'}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           {/* Search Bar */}
           <div className="mb-6">
@@ -222,7 +290,7 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar pizzas, espaguetis, hamburguesas, cafés..."
+                placeholder="Buscar pizzas, espaguetis, hamburguesas, bebidas..."
                 className="w-full px-3.5 py-3.5 bg-transparent text-sm text-[#1C1B19] placeholder:text-[#8A8178] focus:outline-none"
               />
               {searchQuery && (
@@ -239,22 +307,58 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
           </div>
 
           {/* Counter info */}
-          <div className="flex items-center justify-between text-xs text-[#78716C] mb-5 px-0.5">
-            <span className="tabular-nums">
-              Mostrando {filteredItems.length}{' '}
-              {filteredItems.length === 1 ? 'producto' : 'productos'} · {categoryLabel}
-            </span>
-            <span className="hidden sm:inline">Precios en CUP · Toca para agregar</span>
-          </div>
+          {!isLoading && (
+            <div className="flex items-center justify-between text-xs text-[#78716C] mb-5 px-0.5">
+              <span className="tabular-nums">
+                Mostrando {filteredItems.length}{' '}
+                {filteredItems.length === 1 ? 'producto' : 'productos'} · {categoryLabel}
+              </span>
+              <span className="hidden sm:inline">
+                Precios en {defaultCurrency} · Toca para agregar
+              </span>
+            </div>
+          )}
 
           {/* Product Grid */}
           <h2 className="sr-only">Productos de la carta — {categoryLabel}</h2>
-          {filteredItems.length === 0 ? (
+          {isLoading ? (
+            <div
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+              aria-label="Cargando productos de la carta"
+            >
+              {[...Array(6)].map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl bg-white border border-[#E7E1D8] overflow-hidden animate-pulse"
+                >
+                  <div className="w-full aspect-[4/3] sm:h-48 bg-[#F0EAE1]" />
+                  <div className="p-4 sm:p-5 space-y-3">
+                    <div className="h-3 w-24 rounded bg-[#F0EAE1]" />
+                    <div className="h-5 w-44 rounded bg-[#E7E1D8]" />
+                    <div className="h-4 w-full rounded bg-[#F4EFEA]" />
+                    <div className="pt-3 border-t border-[#F0EAE1] flex justify-between">
+                      <div className="h-5 w-20 rounded bg-[#E7E1D8]" />
+                      <div className="h-4 w-16 rounded bg-[#F0EAE1]" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : visibleCategoryCount === 0 || items.length === 0 ? (
+            <div className="rounded-2xl p-8 text-center bg-white border border-[#E7E1D8] shadow-sm space-y-2">
+              <p className="text-sm font-medium text-[#1C1B19]">
+                No hay productos disponibles en la carta en este momento.
+              </p>
+              <p className="text-xs text-[#78716C]">
+                Cuando el negocio publique productos o categorías disponibles, aparecerán aquí automáticamente.
+              </p>
+            </div>
+          ) : filteredItems.length === 0 ? (
             <div className="rounded-2xl p-8 text-center bg-white border border-[#E7E1D8] shadow-sm space-y-3">
               <p className="text-sm text-[#575049]">
-                No se encontraron productos que coincidan con tu búsqueda en esta categoría.
+                No se encontraron productos disponibles en esta categoría o búsqueda.
               </p>
-              {searchQuery && (
+              {(searchQuery || resolvedCategory !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
@@ -271,6 +375,9 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredItems.map((item, index) => {
                 const qtyInOrder = qtyById.get(item.id) ?? 0;
+                const hasDistinctSmall = Boolean(
+                  item.imageSmall && item.imageSmall !== item.image
+                );
                 return (
                   <button
                     type="button"
@@ -282,23 +389,30 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                         : 'border-[#E7E1D8] hover:border-[#C83223]/45'
                     }`}
                   >
-                    {/* Product Image with dark charcoal price badge matching reference */}
                     <div className="relative w-full aspect-[4/3] sm:h-48 overflow-hidden bg-[#F4EFEA]">
                       <img
                         src={item.image}
-                        srcSet={`${item.imageSmall} 320w, ${item.image} 720w`}
-                        sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 46vw, 380px"
+                        srcSet={
+                          hasDistinctSmall
+                            ? `${item.imageSmall} 320w, ${item.image} 720w`
+                            : undefined
+                        }
+                        sizes={
+                          hasDistinctSmall
+                            ? '(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 46vw, 380px'
+                            : undefined
+                        }
                         width={item.imageWidth}
                         height={item.imageHeight}
                         loading={index < 4 ? 'eager' : 'lazy'}
                         fetchPriority={index < 2 ? 'high' : 'auto'}
                         decoding="async"
-                        alt={`${item.name} — ${item.categoryLabel.toLowerCase()} en Pizza Factory`}
+                        alt={`${item.name} — ${item.categoryLabel.toLowerCase()} en ${brandName}`}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
 
                       <div className="absolute top-3 right-3 px-3 py-1.5 rounded-full text-xs font-bold bg-[#1C1B19]/90 text-[#FBBF24] shadow-md tabular-nums">
-                        {item.price} {item.currency || 'CUP'}
+                        {item.price} {item.currency || defaultCurrency}
                       </div>
 
                       {qtyInOrder > 0 && (
@@ -308,7 +422,6 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                       )}
                     </div>
 
-                    {/* Card Body */}
                     <div className="flex-1 flex flex-col justify-between p-4 sm:p-5">
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
@@ -334,7 +447,7 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
                         <span className="font-serif text-lg font-bold text-[#1C1B19] tabular-nums">
                           ${item.price}{' '}
                           <span className="font-sans text-[11px] font-semibold text-[#78716C] uppercase">
-                            {item.currency || 'CUP'}
+                            {item.currency || defaultCurrency}
                           </span>
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-[#C83223] group-hover:text-[#A32215]">
@@ -356,14 +469,81 @@ const FullMenuPageContent: React.FC<FullMenuContentProps> = memo(
 
 FullMenuPageContent.displayName = 'FullMenuPageContent';
 
-const FullMenuPageConvex: React.FC<Omit<FullMenuPageProps, 'useConvex'>> = (props) => {
+const FullMenuPageConvexInner: React.FC<Omit<FullMenuPageProps, 'useConvex'>> = (props) => {
   const catalog = useMenuCatalogConvex();
-  return <FullMenuPageContent {...props} categories={catalog.categories} items={catalog.items} />;
+  return (
+    <FullMenuPageContent
+      {...props}
+      status={catalog.status}
+      categories={catalog.categories}
+      items={catalog.items}
+    />
+  );
+};
+
+const FullMenuPageConvex: React.FC<Omit<FullMenuPageProps, 'useConvex'>> = (props) => {
+  return (
+    <ConvexErrorBoundary
+      fallback={(error, reset) => {
+        const info = formatConvexQueryError(
+          error,
+          'api.categories.listCategories / api.menu.listMenuItems'
+        );
+        return (
+          <section
+            id="carta"
+            className="bg-[#FAF7F2] text-[#1C1B19] pt-8 pb-24 px-4 sm:px-6 lg:px-8 min-h-[70vh]"
+          >
+            <div className="max-w-3xl mx-auto">
+              <div className="mb-6">
+                <a
+                  href="/"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    props.onNavigateHome();
+                  }}
+                  className="inline-flex items-center gap-2 py-2 text-xs sm:text-sm font-semibold text-[#575049] hover:text-[#C83223] transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>Volver a la página principal</span>
+                </a>
+              </div>
+              <div className="rounded-2xl p-8 bg-white border border-[#FCA5A5] shadow-sm text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-[#FEE2E2] text-[#991B1B] mx-auto flex items-center justify-center">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <h1 className="font-serif text-2xl font-bold text-[#1C1B19]">
+                  No se pudo cargar la carta desde Convex
+                </h1>
+                <p className="text-sm text-[#575049]">{info.message}</p>
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider text-white bg-[#C83223] hover:bg-[#B2281A] transition-colors cursor-pointer"
+                >
+                  Reintentar
+                </button>
+              </div>
+            </div>
+          </section>
+        );
+      }}
+    >
+      <FullMenuPageConvexInner {...props} />
+    </ConvexErrorBoundary>
+  );
 };
 
 const FullMenuPageFallback: React.FC<Omit<FullMenuPageProps, 'useConvex'>> = (props) => {
   const catalog = useMenuCatalogFallback();
-  return <FullMenuPageContent {...props} categories={catalog.categories} items={catalog.items} />;
+  return (
+    <FullMenuPageContent
+      {...props}
+      status={catalog.status}
+      categories={catalog.categories}
+      items={catalog.items}
+    />
+  );
 };
 
 export const FullMenuPage: React.FC<FullMenuPageProps> = ({ useConvex = false, ...props }) => {

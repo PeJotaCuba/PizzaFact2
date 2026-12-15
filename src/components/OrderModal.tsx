@@ -32,17 +32,14 @@ interface OrderModalProps {
   mode?: 'menu' | 'daily-offer';
   step: OrderStep;
   orderItems: OrderItem[];
-  siteSettings?: SiteSettingsData;
-  deliverySchedule?: ScheduleInfo;
+  siteSettings?: SiteSettingsData | null;
+  deliverySchedule?: ScheduleInfo | null;
   onChangeStep: (step: OrderStep) => void;
   onUpdateQuantity: (itemId: string, delta: number) => void;
   onRemoveItem: (itemId: string) => void;
   onClearOrder: () => void;
   onClose: () => void;
 }
-
-const PIZZA_FACTORY_BRAND = 'Pizza Factory';
-const PIZZA_FACTORY_LOGO = '/assets/Logo.png';
 
 export const OrderModal: React.FC<OrderModalProps> = ({
   isOpen,
@@ -65,9 +62,21 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const [formError, setFormError] = useState('');
 
   const effectiveSettings = siteSettings ?? FALLBACK_SITE_SETTINGS;
-  const effectiveSchedule = deliverySchedule ?? FALLBACK_DELIVERY_SCHEDULE;
+  const brandName = effectiveSettings.businessName;
+  const brandLogo = effectiveSettings.brandAssets.logo;
+  const defaultCurrency = effectiveSettings.currency || 'CUP';
   const phoneNumber = effectiveSettings.orderPhone;
-  const whatsappCountryCode = effectiveSettings.whatsappCountryCode;
+  const whatsappTarget = (
+    effectiveSettings.whatsappNumber ||
+    `${effectiveSettings.whatsappCountryCode}${phoneNumber}`
+  ).replace(/\D/g, '');
+  const hasActiveDeliverySchedule = Boolean(deliverySchedule && deliverySchedule.isActive);
+  const effectiveSchedule = deliverySchedule ?? {
+    ...FALLBACK_DELIVERY_SCHEDULE,
+    isActive: false,
+    slots: [],
+    quickPresets: [],
+  };
   const deliveryTimeSlots = effectiveSchedule.slots;
   const quickTimes = effectiveSchedule.quickPresets;
   const asapLabel = effectiveSchedule.asapLabel || 'Lo antes posible';
@@ -91,34 +100,39 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const trimmedName = customerName.trim();
   const trimmedAddress = address.trim();
   const trimmedTime = deliveryTime.trim();
-  const isDeliveryTimeAllowed =
-    (effectiveSchedule.allowAsapOption && trimmedTime === asapLabel) ||
-    deliveryTimeSlots.includes(trimmedTime);
+  const isDeliveryTimeAllowed = hasActiveDeliverySchedule
+    ? (effectiveSchedule.allowAsapOption && trimmedTime === asapLabel) ||
+      deliveryTimeSlots.includes(trimmedTime)
+    : true;
   const isWhatsAppFormValid =
     trimmedName.length > 0 && trimmedAddress.length > 0 && isDeliveryTimeAllowed;
 
   const buildWhatsAppMessage = () => {
     const lines: string[] = [
-      `Hola ${PIZZA_FACTORY_BRAND}, solicito un domicilio con los siguientes datos:`,
+      `Hola ${brandName}, solicito un domicilio con los siguientes datos:`,
       '',
       `Cliente: ${trimmedName}`,
       `Dirección: ${trimmedAddress}`,
-      `Hora deseada: ${trimmedTime}`,
     ];
+    if (trimmedTime) {
+      lines.push(`Hora deseada: ${trimmedTime}`);
+    }
 
     if (orderItems.length > 0) {
       lines.push('', 'Pedido:');
       orderItems.forEach(({ item, quantity }) => {
         const subtotal = item.price * quantity;
-        lines.push(`- ${quantity}x ${item.name} ($${item.price} c/u) = $${subtotal} CUP`);
+        lines.push(
+          `- ${quantity}x ${item.name} ($${item.price} c/u) = $${subtotal} ${item.currency || defaultCurrency}`
+        );
       });
-      lines.push('', `Total a pagar: $${totalAmount} CUP`);
+      lines.push('', `Total a pagar: $${totalAmount} ${defaultCurrency}`);
     }
 
     return lines.join('\n');
   };
 
-  const whatsappUrl = `https://wa.me/${whatsappCountryCode}${phoneNumber}?text=${encodeURIComponent(
+  const whatsappUrl = `https://wa.me/${whatsappTarget}?text=${encodeURIComponent(
     buildWhatsAppMessage()
   )}`;
 
@@ -126,7 +140,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     if (!isWhatsAppFormValid) {
       e.preventDefault();
       setFormError(
-        `Por favor completa tu nombre, dirección y elige un horario de domicilio entre ${openDisplay} y ${closeDisplay}.`
+        hasActiveDeliverySchedule
+          ? `Por favor completa tu nombre, dirección y elige un horario de domicilio entre ${openDisplay} y ${closeDisplay}.`
+          : 'Por favor completa tu nombre y dirección.'
       );
       return;
     }
@@ -156,7 +172,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           <>
             <div className="px-5 sm:px-6 pt-6 pb-4 bg-[#1C1B19] text-white border-b border-white/10 pr-14">
               <p className="text-[11px] uppercase tracking-[0.2em] text-[#F5B324] font-bold">
-                {PIZZA_FACTORY_BRAND}
+                {brandName}
               </p>
               <h3 className="font-serif text-2xl font-bold text-white mt-0.5 flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-[#F5B324]" />
@@ -408,7 +424,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 <span>Volver a revisión</span>
               </button>
               <p className="text-[11px] uppercase tracking-[0.2em] text-[#F5B324] font-bold">
-                {PIZZA_FACTORY_BRAND}
+                {brandName}
               </p>
               <h3 className="font-serif text-xl sm:text-2xl font-bold text-white mt-0.5">
                 Mi Pedido
@@ -496,17 +512,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
               <div className="w-24 h-24 mx-auto mb-3">
                 <img
-                  src={PIZZA_FACTORY_LOGO}
+                  src={brandLogo}
                   width={1600}
                   height={1600}
                   decoding="async"
-                  alt={`Logo ${PIZZA_FACTORY_BRAND}`}
+                  alt={`Logo ${brandName}`}
                   className="w-full h-full aspect-square object-contain"
                 />
               </div>
 
               <p className="text-[11px] uppercase tracking-[0.2em] text-[#F5B324] font-bold mb-1">
-                {PIZZA_FACTORY_BRAND}
+                {brandName}
               </p>
               <h3 className="font-serif text-xl sm:text-2xl font-bold text-white">
                 Solicitar domicilio
@@ -580,15 +596,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({
               </div>
 
               {/* Delivery advisory */}
-              <div className="pt-4 border-t border-[#E7E1D8] flex items-center justify-center gap-2 text-xs text-[#575049]">
-                <Clock className="w-3.5 h-3.5 text-[#C83223]" />
-                <span className="tabular-nums">
-                  Domicilio en {effectiveSettings.city} de{' '}
-                  <strong className="text-[#1C1B19]">
-                    {openDisplay} a {closeDisplay}
-                  </strong>
-                </span>
-              </div>
+              {hasActiveDeliverySchedule && (
+                <div className="pt-4 border-t border-[#E7E1D8] flex items-center justify-center gap-2 text-xs text-[#575049]">
+                  <Clock className="w-3.5 h-3.5 text-[#C83223]" />
+                  <span className="tabular-nums">
+                    Domicilio en {effectiveSettings.city} de{' '}
+                    <strong className="text-[#1C1B19]">
+                      {openDisplay} a {closeDisplay}
+                    </strong>
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -667,65 +685,72 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="wa-time"
-                    className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1B19]"
-                  >
-                    <Clock className="w-3.5 h-3.5 text-[#C83223]" />
-                    <span>Hora para el domicilio</span>
-                  </label>
-                  <span className="text-[11px] font-semibold text-[#78716C] tabular-nums">
-                    {openDisplay} – {closeDisplay}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {quickTimes.map((preset) => (
-                    <button
-                      type="button"
-                      key={preset}
-                      onClick={() => {
-                        setDeliveryTime(preset);
-                        if (formError) setFormError('');
-                      }}
-                      className={`px-3 py-2 sm:py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                        deliveryTime === preset
-                          ? 'bg-[#C83223] text-white border-[#B2281A]'
-                          : 'bg-white text-[#575049] border-[#E7E1D8] hover:border-[#C83223]/50'
-                      }`}
+              {hasActiveDeliverySchedule ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="wa-time"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1B19]"
                     >
-                      {preset}
-                    </button>
-                  ))}
+                      <Clock className="w-3.5 h-3.5 text-[#C83223]" />
+                      <span>Hora para el domicilio</span>
+                    </label>
+                    <span className="text-[11px] font-semibold text-[#78716C] tabular-nums">
+                      {openDisplay} – {closeDisplay}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {quickTimes.map((preset) => (
+                      <button
+                        type="button"
+                        key={preset}
+                        onClick={() => {
+                          setDeliveryTime(preset);
+                          if (formError) setFormError('');
+                        }}
+                        className={`px-3 py-2 sm:py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          deliveryTime === preset
+                            ? 'bg-[#C83223] text-white border-[#B2281A]'
+                            : 'bg-white text-[#575049] border-[#E7E1D8] hover:border-[#C83223]/50'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    id="wa-time"
+                    value={deliveryTime}
+                    onChange={(e) => {
+                      setDeliveryTime(e.target.value);
+                      if (formError) setFormError('');
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E7E1D8] focus:border-[#C83223] focus:outline-none text-base sm:text-sm text-[#1C1B19] cursor-pointer"
+                  >
+                    <option value="">
+                      Selecciona un horario ({openDisplay} – {closeDisplay})
+                    </option>
+                    {effectiveSchedule.allowAsapOption && (
+                      <option value={asapLabel}>
+                        {asapLabel} (dentro de {openDisplay} – {closeDisplay})
+                      </option>
+                    )}
+                    {deliveryTimeSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#78716C] tabular-nums">
+                    Horario establecido para domicilios: de {openDisplay} a {closeDisplay}.
+                  </p>
                 </div>
-                <select
-                  id="wa-time"
-                  value={deliveryTime}
-                  onChange={(e) => {
-                    setDeliveryTime(e.target.value);
-                    if (formError) setFormError('');
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#E7E1D8] focus:border-[#C83223] focus:outline-none text-base sm:text-sm text-[#1C1B19] cursor-pointer"
-                >
-                  <option value="">
-                    Selecciona un horario ({openDisplay} – {closeDisplay})
-                  </option>
-                  {effectiveSchedule.allowAsapOption && (
-                    <option value={asapLabel}>
-                      {asapLabel} (dentro de {openDisplay} – {closeDisplay})
-                    </option>
-                  )}
-                  {deliveryTimeSlots.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-[#78716C] tabular-nums">
-                  Horario establecido para domicilios: de {openDisplay} a {closeDisplay}.
-                </p>
-              </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-white border border-[#E7E1D8] text-xs text-[#575049] flex items-center gap-2">
+                  <Clock className="w-3.5 h-3.5 text-[#C83223] shrink-0" />
+                  <span>El horario de domicilio no está configurado actualmente; coordinaremos la hora por WhatsApp.</span>
+                </div>
+              )}
 
               {formError && (
                 <p className="text-xs font-semibold text-[#991B1B] bg-[#FEE2E2] border border-[#FCA5A5] rounded-xl px-3 py-2">

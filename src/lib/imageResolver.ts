@@ -7,9 +7,10 @@ import pizzaSrc from '../assets/images/pizza_mortadella_720.webp';
 import spaghettiSmallSrc from '../assets/images/espagueti_caliente_320.webp';
 import spaghettiSrc from '../assets/images/espagueti_caliente_720.webp';
 import spaghettiLargeSrc from '../assets/images/espagueti_caliente_1280.webp';
-import logoSrc from '../assets/images/Logo.webp';
-import heroTransparentLogoSrc from '../assets/images/logo-transparent.webp';
+import logoSrc from '../assets/images/LogoPF.png';
 import nectysLogoSrc from '../assets/images/nectys.webp';
+
+const heroTransparentLogoSrc = logoSrc;
 
 export interface ResolvedImageSet {
   image: string;
@@ -57,6 +58,10 @@ const ASSET_PATH_MAP: Record<string, string> = {
   'src/assets/images/espagueti_caliente_1280.webp': spaghettiLargeSrc,
   'src/assets/images/Logo.webp': logoSrc,
   'src/assets/images/logo-transparent.webp': heroTransparentLogoSrc,
+  'src/assets/images/LogoPF.png': logoSrc,
+  'src/assets/images/Logo.png': logoSrc,
+  'src/assets/images/Logo.jpeg': logoSrc,
+  'src/assets/images/logo-transparent.png': heroTransparentLogoSrc,
   'src/assets/images/nectys.webp': nectysLogoSrc,
 };
 
@@ -73,6 +78,11 @@ export function resolveAssetRef(ref: string | undefined, fallback: string): stri
   return fallback;
 }
 
+function isRemoteHttpUrl(value: string): boolean {
+  const lower = value.trim().toLowerCase();
+  return lower.startsWith('https://') || lower.startsWith('http://');
+}
+
 export function resolveProductImages(params: {
   imageKey?: string;
   image?: string;
@@ -84,12 +94,41 @@ export function resolveProductImages(params: {
     (params.imageKey && IMAGE_KEY_MAP[params.imageKey]) || IMAGE_KEY_MAP.cafe_cubano_cup;
 
   const resolvedMain = resolveAssetRef(params.image, keyFallback.image);
-  const resolvedSmall = resolveAssetRef(params.imageSmall, resolvedMain || keyFallback.imageSmall);
+  const rawSmall = params.imageSmall?.trim() ?? '';
+  const resolvedSmallCandidate = resolveAssetRef(
+    params.imageSmall,
+    resolvedMain || keyFallback.imageSmall
+  );
+
+  // If the manager updated the main image to a remote Convex/CDN URL while imageSmall
+  // still points to a bundled local asset path, prefer the remote main image everywhere.
+  const resolvedSmall =
+    isRemoteHttpUrl(resolvedMain) && rawSmall && !isRemoteHttpUrl(rawSmall)
+      ? resolvedMain
+      : resolvedSmallCandidate;
 
   return {
     image: resolvedMain,
     imageSmall: resolvedSmall,
     imageWidth: params.imageWidth ?? keyFallback.imageWidth,
     imageHeight: params.imageHeight ?? keyFallback.imageHeight,
+  };
+}
+
+export function resolveBannerImagePair(
+  bannerImage: string | undefined,
+  bannerImageSmall: string | undefined,
+  fallbackLarge: string,
+  fallbackSmall: string
+): { bannerImage: string; bannerImageSmall: string } {
+  const main = resolveAssetRef(bannerImage, fallbackLarge);
+  const rawSmall = bannerImageSmall?.trim() ?? '';
+  const smallCandidate = resolveAssetRef(bannerImageSmall, isRemoteHttpUrl(main) ? main : fallbackSmall);
+  const small =
+    isRemoteHttpUrl(main) && rawSmall && !isRemoteHttpUrl(rawSmall) ? main : smallCandidate;
+
+  return {
+    bannerImage: main,
+    bannerImageSmall: small,
   };
 }

@@ -17,16 +17,27 @@ import {
   ClipboardList,
   Clock,
   Facebook,
+  AlertTriangle,
 } from 'lucide-react';
 import { ConvexProvider } from 'convex/react';
-import { ConvexErrorBoundary } from './components/ConvexErrorBoundary';
+import { ConvexErrorBoundary, formatConvexQueryError } from './components/ConvexErrorBoundary';
 import type { OrderStep } from './components/OrderModal';
-import { MenuItem, OrderItem } from './data/menuData';
+import {
+  DailyOfferData,
+  FALLBACK_SITE_SETTINGS,
+  MenuItem,
+  OrderItem,
+  ScheduleInfo,
+  SiteSettingsData,
+} from './data/menuData';
 import { convexClient } from './lib/convexClient';
 import {
-  HomeRestaurantData,
-  useHomeConvexData,
+  QueryLoadStatus,
+  useDailyOfferConvex,
+  useFeaturedProductsConvex,
   useHomeFallbackData,
+  useSchedulesConvex,
+  useSiteSettingsConvex,
 } from './hooks/useRestaurantData';
 
 // Code-split secondary route and modal to shrink initial JS bundle
@@ -37,25 +48,326 @@ const OrderModal = lazy(() =>
   import('./components/OrderModal').then((m) => ({ default: m.OrderModal }))
 );
 
-const PIZZA_FACTORY_BRAND = 'Pizza Factory';
-const PIZZA_FACTORY_TAGLINE = 'El sabor se fabrica aquí';
-const PIZZA_FACTORY_LOGO = '/assets/Logo.png';
-const PIZZA_FACTORY_HERO_BG = '/assets/fondohero.jpeg';
+const HERO_BACKDROP_IMAGE = '/assets/fondohero.jpeg';
 
 function normalizePath(pathname: string): string {
   const cleaned = pathname.replace(/\/+$/, '');
   return cleaned === '' ? '/' : cleaned;
 }
 
-interface RestaurantAppContentProps {
-  data: HomeRestaurantData;
-  useConvex: boolean;
+interface SchedulesState {
+  status: 'loading' | 'ready';
+  localSchedule: ScheduleInfo | null;
+  deliverySchedule: ScheduleInfo | null;
+  error: Error | null;
 }
 
-function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
-  const { siteSettings, localSchedule, deliverySchedule, dailyOffer, featuredItems } = data;
-  const orderPhone = siteSettings.orderPhone;
-  const brandAssets = siteSettings.brandAssets;
+const ConvexSchedulesBridge: React.FC<{
+  onUpdate: (state: SchedulesState) => void;
+}> = ({ onUpdate }) => {
+  const result = useSchedulesConvex();
+  useEffect(() => {
+    onUpdate({
+      status: result.status,
+      localSchedule: result.localSchedule,
+      deliverySchedule: result.deliverySchedule,
+      error: null,
+    });
+  }, [onUpdate, result.deliverySchedule, result.localSchedule, result.status]);
+  return null;
+};
+
+interface DailyOfferCardProps {
+  dailyOffer: DailyOfferData;
+  currency: string;
+  city: string;
+  brandName: string;
+  onOrderDailyOffer: (offer: DailyOfferData) => void;
+}
+
+const DailyOfferCard: React.FC<DailyOfferCardProps> = ({
+  dailyOffer,
+  currency,
+  city,
+  brandName,
+  onOrderDailyOffer,
+}) => {
+  const hasDistinctSmall = Boolean(
+    dailyOffer.item.imageSmall && dailyOffer.item.imageSmall !== dailyOffer.item.image
+  );
+
+  return (
+    <div className="w-full max-w-md animate-float-slow rounded-2xl bg-[#1F1D1B]/95 border border-white/15 p-5 shadow-2xl text-left">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B324] uppercase tracking-wider">
+          <span>{dailyOffer.badgeText}</span>
+          {city && (
+            <>
+              <span aria-hidden="true" className="text-white/30">
+                ·
+              </span>
+              <span className="text-[#D6CFC7]">{city}</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="py-4">
+        <div className="relative rounded-xl overflow-hidden border border-white/10 aspect-[16/10] bg-[#141311]">
+          <img
+            src={dailyOffer.item.image}
+            srcSet={
+              hasDistinctSmall
+                ? `${dailyOffer.item.imageSmall} 320w, ${dailyOffer.item.image} 720w`
+                : undefined
+            }
+            sizes={hasDistinctSmall ? '(max-width: 640px) calc(100vw - 4.5rem), 400px' : undefined}
+            width={dailyOffer.item.imageWidth}
+            height={dailyOffer.item.imageHeight}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            alt={`${dailyOffer.item.name} — ${dailyOffer.badgeText} en ${brandName}`}
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 shadow-md tabular-nums">
+            {dailyOffer.item.price} {dailyOffer.item.currency || currency}
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-serif text-base font-bold text-white truncate">
+            {dailyOffer.item.name}
+          </h2>
+          <p className="text-xs text-[#C8C0B7] truncate">{dailyOffer.ctaSubtitle}</p>
+        </div>
+        <button
+          onClick={() => onOrderDailyOffer(dailyOffer)}
+          className="px-5 py-2.5 min-h-[40px] rounded-full text-xs font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-95 transition-all shrink-0 cursor-pointer"
+        >
+          Pedir
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const DailyOfferSkeleton: React.FC = () => (
+  <div
+    className="w-full max-w-md rounded-2xl bg-[#1F1D1B]/95 border border-white/15 p-5 shadow-2xl animate-pulse"
+    aria-label="Cargando oferta del día"
+  >
+    <div className="pb-3 border-b border-white/10">
+      <div className="h-3 w-36 rounded bg-white/15" />
+    </div>
+    <div className="py-4">
+      <div className="rounded-xl aspect-[16/10] bg-white/10" />
+    </div>
+    <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+      <div className="space-y-2 flex-1">
+        <div className="h-4 w-40 rounded bg-white/15" />
+        <div className="h-3 w-28 rounded bg-white/10" />
+      </div>
+      <div className="h-10 w-20 rounded-full bg-white/15" />
+    </div>
+  </div>
+);
+
+const ConvexDailyOfferSlot: React.FC<{
+  currency: string;
+  city: string;
+  brandName: string;
+  onOrderDailyOffer: (offer: DailyOfferData) => void;
+}> = ({ currency, city, brandName, onOrderDailyOffer }) => {
+  const { status, dailyOffer } = useDailyOfferConvex();
+
+  if (status === 'loading') {
+    return <DailyOfferSkeleton />;
+  }
+  if (status === 'empty' || !dailyOffer || !dailyOffer.isActive) {
+    return null;
+  }
+  return (
+    <DailyOfferCard
+      dailyOffer={dailyOffer}
+      currency={currency}
+      city={city}
+      brandName={brandName}
+      onOrderDailyOffer={onOrderDailyOffer}
+    />
+  );
+};
+
+interface FeaturedProductsGridProps {
+  status: QueryLoadStatus;
+  items: MenuItem[];
+  currency: string;
+  brandName: string;
+  city: string;
+  onOrderItem: (item: MenuItem) => void;
+}
+
+const FeaturedProductsGrid: React.FC<FeaturedProductsGridProps> = ({
+  status,
+  items,
+  currency,
+  brandName,
+  city,
+  onOrderItem,
+}) => {
+  if (status === 'loading') {
+    return (
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+        aria-label="Cargando especialidades de la casa"
+      >
+        {[...Array(4)].map((_, idx) => (
+          <div
+            key={idx}
+            className="rounded-2xl overflow-hidden bg-[#252320] border border-white/10 animate-pulse"
+          >
+            <div className="aspect-[4/3] bg-white/10" />
+            <div className="p-5 space-y-3">
+              <div className="h-3 w-24 rounded bg-white/10" />
+              <div className="h-5 w-36 rounded bg-white/15" />
+              <div className="h-3 w-full rounded bg-white/10" />
+              <div className="h-4 w-28 rounded bg-white/15 pt-2" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (status === 'empty' || items.length === 0) {
+    return (
+      <div className="rounded-2xl p-8 text-center bg-[#252320] border border-white/10 text-sm text-[#D6CFC7]">
+        No hay especialidades destacadas disponibles en este momento.
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      {items.map((item) => {
+        const hasDistinctSmall = Boolean(item.imageSmall && item.imageSmall !== item.image);
+        return (
+          <div
+            key={item.id}
+            className="rounded-2xl overflow-hidden bg-[#252320] border border-white/10 hover:border-[#F5B324]/50 transition-all duration-200 hover:-translate-y-0.5 shadow-lg group flex flex-col justify-between"
+          >
+            <div>
+              <div className="relative aspect-[4/3] overflow-hidden bg-[#141311]">
+                <img
+                  src={item.image}
+                  srcSet={
+                    hasDistinctSmall
+                      ? `${item.imageSmall} 320w, ${item.image} 720w`
+                      : undefined
+                  }
+                  sizes={
+                    hasDistinctSmall
+                      ? '(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 45vw, 290px'
+                      : undefined
+                  }
+                  width={item.imageWidth}
+                  height={item.imageHeight}
+                  loading="lazy"
+                  decoding="async"
+                  alt={`${item.name} en ${brandName}${city ? `, ${city}` : ''}`}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 tabular-nums">
+                  {item.price} {item.currency || currency}
+                </div>
+              </div>
+              <div className="p-5 pb-2 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B324]">
+                  {item.categoryLabel}
+                </p>
+                <h3 className="font-serif text-lg font-bold text-white group-hover:text-[#F5B324] transition-colors">
+                  {item.name}
+                </h3>
+                <p className="text-xs text-[#C8C0B7] leading-relaxed">{item.description}</p>
+              </div>
+            </div>
+            <div className="px-5 pb-4 pt-2">
+              <button
+                onClick={() => onOrderItem(item)}
+                className="text-xs font-bold text-[#F5B324] group-hover:text-white inline-flex items-center gap-1 py-2 transition-colors cursor-pointer"
+              >
+                <span>Pedir especialidad</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+const ConvexFeaturedProductsSlot: React.FC<{
+  currency: string;
+  brandName: string;
+  city: string;
+  onOrderItem: (item: MenuItem) => void;
+}> = ({ currency, brandName, city, onOrderItem }) => {
+  const { status, items } = useFeaturedProductsConvex();
+  return (
+    <FeaturedProductsGrid
+      status={status}
+      items={items}
+      currency={currency}
+      brandName={brandName}
+      city={city}
+      onOrderItem={onOrderItem}
+    />
+  );
+};
+
+interface RestaurantAppShellProps {
+  useConvex: boolean;
+  settingsStatus: QueryLoadStatus;
+  siteSettings: SiteSettingsData | null;
+  settingsError: Error | null;
+  schedulesState: SchedulesState;
+  fallbackDailyOffer?: DailyOfferData | null;
+  fallbackFeaturedItems?: MenuItem[];
+}
+
+function RestaurantAppShell({
+  useConvex,
+  settingsStatus,
+  siteSettings,
+  settingsError,
+  schedulesState,
+  fallbackDailyOffer = null,
+  fallbackFeaturedItems = [],
+}: RestaurantAppShellProps) {
+  const effectiveSettings =
+    settingsStatus === 'ready' && siteSettings
+      ? siteSettings
+      : !useConvex
+        ? FALLBACK_SITE_SETTINGS
+        : null;
+
+  const isSettingsLoading = useConvex && settingsStatus === 'loading';
+  const isSettingsMissing = useConvex && settingsStatus === 'empty';
+
+  const brandName = effectiveSettings?.businessName ?? 'Pizza Factory';
+  const heroHeadline = effectiveSettings?.heroHeadline ?? '';
+  const city = effectiveSettings?.city ?? '';
+  const locationLabel = effectiveSettings?.locationLabel ?? '';
+  const orderPhone = effectiveSettings?.orderPhone ?? '';
+  const facebookName = effectiveSettings?.facebookName || brandName;
+  const facebookUrl = effectiveSettings?.facebookUrl ?? '';
+  const currency = effectiveSettings?.currency ?? 'CUP';
+  const brandAssets = effectiveSettings?.brandAssets;
+
+  const { localSchedule, deliverySchedule, error: schedulesError } = schedulesState;
 
   const [currentPath, setCurrentPath] = useState<string>(() =>
     normalizePath(window.location.pathname)
@@ -64,6 +376,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
   const [orderMode, setOrderMode] = useState<'menu' | 'daily-offer'>('menu');
   const [orderStep, setOrderStep] = useState<OrderStep>('delivery');
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [selectedDailyOffer, setSelectedDailyOffer] = useState<DailyOfferData | null>(null);
   const [dailyOfferQty, setDailyOfferQty] = useState<number>(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showFloatingOrder, setShowFloatingOrder] = useState(false);
@@ -83,17 +396,24 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
 
   // Sync page title, meta description, canonical URL, Open Graph, and JSON-LD per route
   useEffect(() => {
-    const origin = siteSettings.publicUrl.replace(/\/+$/, '') || 'https://romeoyjulieta.vercel.app';
+    if (!effectiveSettings) return;
+
+    const origin =
+      effectiveSettings.publicUrl.replace(/\/+$/, '') || window.location.origin;
     const canonicalPath = isMenuPage ? '/carta' : '/';
     const canonicalUrl = `${origin}${canonicalPath}`;
-    const ogImageUrl = `${origin}${PIZZA_FACTORY_HERO_BG}`;
+    const rawOgImage = effectiveSettings.brandAssets.ogImage || HERO_BACKDROP_IMAGE;
+    const ogImageUrl =
+      rawOgImage.startsWith('http://') || rawOgImage.startsWith('https://')
+        ? rawOgImage
+        : `${origin}${rawOgImage.startsWith('/') ? rawOgImage : `/${rawOgImage}`}`;
 
     const title = isMenuPage
-      ? `La Carta | ${PIZZA_FACTORY_BRAND} — ${siteSettings.city}`
-      : `${PIZZA_FACTORY_BRAND} | ${PIZZA_FACTORY_TAGLINE} — ${siteSettings.city}`;
+      ? `La Carta | ${effectiveSettings.businessName} — ${effectiveSettings.city}`
+      : `${effectiveSettings.businessName} | ${effectiveSettings.heroHeadline} — ${effectiveSettings.city}`;
     const description = isMenuPage
-      ? `Explora la carta completa de ${PIZZA_FACTORY_BRAND} en ${siteSettings.city}: pizzas, espaguetis, hamburguesas, cafés y bebidas con precios en ${siteSettings.currency}. Pide al ${orderPhone}.`
-      : `Disfruta pizzas recién horneadas, espaguetis, hamburguesas y café en ${PIZZA_FACTORY_BRAND}, ${siteSettings.city}. ${PIZZA_FACTORY_TAGLINE}. Pedidos a domicilio al ${orderPhone}.`;
+      ? `Explora la carta completa de ${effectiveSettings.businessName} en ${effectiveSettings.city} con precios en ${effectiveSettings.currency}. Pide al ${effectiveSettings.orderPhone}.`
+      : `Disfruta pizzas recién horneadas, espaguetis, hamburguesas y café en ${effectiveSettings.businessName}, ${effectiveSettings.city}. ${effectiveSettings.heroHeadline}. Pedidos a domicilio al ${effectiveSettings.orderPhone}.`;
 
     document.title = title;
 
@@ -108,7 +428,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     };
 
     setMeta('name', 'description', description);
-    setMeta('property', 'og:site_name', PIZZA_FACTORY_BRAND);
+    setMeta('property', 'og:site_name', effectiveSettings.businessName);
     setMeta('property', 'og:url', canonicalUrl);
     setMeta('property', 'og:title', title);
     setMeta('property', 'og:description', description);
@@ -117,7 +437,9 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     setMeta('name', 'twitter:description', description);
     setMeta('name', 'twitter:image', ogImageUrl);
 
-    let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    let canonicalLink = document.head.querySelector(
+      'link[rel="canonical"]'
+    ) as HTMLLinkElement | null;
     if (!canonicalLink) {
       canonicalLink = document.createElement('link');
       canonicalLink.setAttribute('rel', 'canonical');
@@ -129,13 +451,19 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     if (ldScript?.textContent) {
       try {
         const schema = JSON.parse(ldScript.textContent);
-        schema.name = PIZZA_FACTORY_BRAND;
+        schema.name = effectiveSettings.businessName;
         schema.url = `${origin}/`;
         schema.image = ogImageUrl;
-        schema.telephone = `+${siteSettings.whatsappCountryCode}${orderPhone}`;
-        schema.sameAs = [siteSettings.facebookUrl];
+        schema.telephone = `+${effectiveSettings.whatsappCountryCode}${effectiveSettings.orderPhone}`;
+        schema.sameAs = effectiveSettings.facebookUrl ? [effectiveSettings.facebookUrl] : [];
+        schema.address = {
+          '@type': 'PostalAddress',
+          streetAddress: effectiveSettings.locationLabel,
+          addressLocality: effectiveSettings.city,
+          addressCountry: 'CU',
+        };
         if (schema.hasMenu && typeof schema.hasMenu === 'object') {
-          schema.hasMenu.name = `Carta de ${PIZZA_FACTORY_BRAND}`;
+          schema.hasMenu.name = `Carta de ${effectiveSettings.businessName}`;
           schema.hasMenu.url = `${origin}/carta`;
         }
         ldScript.textContent = JSON.stringify(schema);
@@ -143,7 +471,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         // Ignore malformed JSON-LD
       }
     }
-  }, [isMenuPage, orderPhone, siteSettings]);
+  }, [effectiveSettings, isMenuPage]);
 
   // Zero-reflow IntersectionObserver tracking for floating CTA visibility
   useEffect(() => {
@@ -243,7 +571,8 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     setOrderModalOpen(true);
   }, []);
 
-  const handleOpenDailyOffer = useCallback(() => {
+  const handleOpenDailyOffer = useCallback((offer: DailyOfferData) => {
+    setSelectedDailyOffer(offer);
     setOrderMode('daily-offer');
     setDailyOfferQty(1);
     setOrderStep('build');
@@ -321,12 +650,23 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
     return { totalOrderCount: count, totalOrderAmount: amount };
   }, [orderItems]);
 
+  const hasBannerPair = Boolean(
+    brandAssets?.bannerImageSmall && brandAssets.bannerImageSmall !== brandAssets.bannerImage
+  );
+
+  const settingsErrorInfo = settingsError
+    ? formatConvexQueryError(settingsError, 'api.siteSettings.getSiteSettings')
+    : null;
+  const schedulesErrorInfo = schedulesError
+    ? formatConvexQueryError(schedulesError, 'api.schedules.listSchedules')
+    : null;
+
   return (
     <div className="relative min-h-screen bg-[#1C1B19] text-[#F3EEE8] overflow-x-clip selection:bg-[#C83223]/30 selection:text-white">
       {/* FIXED TOP BAR — 3-zone Top Bar Contract */}
       <header className="fixed top-0 inset-x-0 z-40 w-full bg-[#1C1B19]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Brand Wordmark + Undistorted 1:1 Logo */}
+          {/* Zone 1: Brand Wordmark + Logo from siteSettings */}
           <a
             href="/"
             onClick={(e) => {
@@ -335,18 +675,29 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
             }}
             className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
           >
-            <img
-              src={PIZZA_FACTORY_LOGO}
-              width={1600}
-              height={1600}
-              loading="eager"
-              decoding="sync"
-              alt="Logo oficial de Pizza Factory"
-              className="w-10 h-10 sm:w-12 sm:h-12 aspect-square object-contain shrink-0 transition-transform duration-200 group-hover:scale-105"
-            />
-            <span className="font-serif font-bold text-lg sm:text-xl text-white tracking-tight whitespace-nowrap shrink-0">
-              {PIZZA_FACTORY_BRAND}
-            </span>
+            {isSettingsLoading ? (
+              <>
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/10 animate-pulse shrink-0" />
+                <div className="h-5 w-32 rounded bg-white/10 animate-pulse" />
+              </>
+            ) : (
+              <>
+                {brandAssets?.logo && (
+                  <img
+                    src={brandAssets.logo}
+                    width={1600}
+                    height={1600}
+                    loading="eager"
+                    decoding="sync"
+                    alt={`Logo oficial de ${brandName}`}
+                    className="w-10 h-10 sm:w-12 sm:h-12 aspect-square object-contain shrink-0 transition-transform duration-200 group-hover:scale-105"
+                  />
+                )}
+                <span className="font-serif font-bold text-lg sm:text-xl text-white tracking-tight whitespace-nowrap shrink-0">
+                  {brandName}
+                </span>
+              </>
+            )}
           </a>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
@@ -408,15 +759,24 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
 
           {/* Zone 3: Single Primary Action + Mobile Hamburger */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button
-              onClick={() => handleOpenOrder()}
-              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] active:scale-[0.98] shadow-md transition-all whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Phone className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {totalOrderCount > 0 ? `Pedido (${totalOrderCount})` : `Pedir: ${orderPhone}`}
-              </span>
-            </button>
+            {isSettingsLoading ? (
+              <div className="hidden sm:block h-9 w-36 rounded-full bg-white/10 animate-pulse" />
+            ) : (
+              <button
+                onClick={() => handleOpenOrder()}
+                disabled={!orderPhone && totalOrderCount === 0}
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] active:scale-[0.98] disabled:opacity-50 shadow-md transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {totalOrderCount > 0
+                    ? `Pedido (${totalOrderCount})`
+                    : orderPhone
+                      ? `Pedir: ${orderPhone}`
+                      : 'Pedir'}
+                </span>
+              </button>
+            )}
 
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -489,25 +849,41 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
             >
               Contacto
             </a>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                handleOpenOrder();
-              }}
-              className="sm:hidden w-full flex items-center justify-center gap-2 py-3 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] mt-2 cursor-pointer"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>Pedir: {orderPhone}</span>
-            </button>
+            {orderPhone && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleOpenOrder();
+                }}
+                className="sm:hidden w-full flex items-center justify-center gap-2 py-3 rounded-full text-xs font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] mt-2 cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>Pedir: {orderPhone}</span>
+              </button>
+            )}
           </div>
         )}
       </header>
 
       <main id="inicio" className="pt-16 sm:pt-20">
+        {(settingsErrorInfo || isSettingsMissing) && (
+          <div className="bg-[#7F1D1D] text-white border-b border-white/15 px-4 py-3 text-xs sm:text-sm">
+            <div className="max-w-7xl mx-auto flex items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <span>
+                {settingsErrorInfo
+                  ? settingsErrorInfo.message
+                  : 'No se encontró el documento siteSettings con key: "default" en Convex.'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {isMenuPage ? (
           <Suspense fallback={<div className="min-h-[75vh] bg-[#FAF7F2]" />}>
             <FullMenuPage
               useConvex={useConvex}
+              siteSettings={effectiveSettings}
               orderItems={orderItems}
               onAddItem={handleAddItemToOrder}
               onOpenOrderReview={handleOpenMenuReview}
@@ -516,18 +892,17 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
           </Suspense>
         ) : (
           <>
-            {/* HERO SECTION — Pizza Factory Storefront Backdrop */}
+            {/* HERO SECTION */}
             <section
               ref={heroSectionRef}
               className="relative overflow-hidden pt-10 pb-14 sm:pt-14 sm:pb-20 md:pt-16 md:pb-24 bg-[#161513]"
             >
-              {/* Full-bleed background photo: public/assets/fondohero.jpeg */}
               <div
                 className="absolute inset-0 z-0 pointer-events-none select-none overflow-hidden"
                 aria-hidden="true"
               >
                 <img
-                  src={PIZZA_FACTORY_HERO_BG}
+                  src={HERO_BACKDROP_IMAGE}
                   loading="eager"
                   decoding="async"
                   fetchPriority="high"
@@ -541,26 +916,37 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
 
               <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-                  {/* Left Column (Centered Focal Anchor matching reference): Tagline + Official Logo + Pill CTAs */}
+                  {/* Left Column */}
                   <div className="lg:col-span-6 flex flex-col items-center text-center space-y-6 sm:space-y-7">
-                    <p className="font-serif italic font-bold text-lg sm:text-2xl tracking-wider uppercase text-[#F5B324] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-                      {PIZZA_FACTORY_TAGLINE}
-                    </p>
+                    {isSettingsLoading ? (
+                      <div className="h-7 w-64 rounded bg-white/15 animate-pulse" />
+                    ) : (
+                      heroHeadline && (
+                        <p className="font-serif italic font-bold text-lg sm:text-2xl tracking-wider uppercase text-[#F5B324] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                          {heroHeadline}
+                        </p>
+                      )
+                    )}
 
                     <div className="flex justify-center w-full">
-                      <img
-                        src={PIZZA_FACTORY_LOGO}
-                        width={1600}
-                        height={1600}
-                        loading="eager"
-                        decoding="sync"
-                        fetchPriority="high"
-                        alt="Pizza Factory — El sabor se fabrica aquí"
-                        className="w-56 h-56 sm:w-72 sm:h-72 aspect-square object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.75)]"
-                      />
+                      {isSettingsLoading ? (
+                        <div className="w-56 h-56 sm:w-72 sm:h-72 rounded-full bg-white/10 animate-pulse" />
+                      ) : (
+                        brandAssets?.heroLogo && (
+                          <img
+                            src={brandAssets.heroLogo}
+                            width={1600}
+                            height={1600}
+                            loading="eager"
+                            decoding="sync"
+                            fetchPriority="high"
+                            alt={`${brandName}${heroHeadline ? ` — ${heroHeadline}` : ''}`}
+                            className="w-56 h-56 sm:w-72 sm:h-72 aspect-square object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.75)]"
+                          />
+                        )
+                      )}
                     </div>
 
-                    {/* Action Buttons matching reference pill style */}
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full max-w-md sm:max-w-none">
                       <a
                         href="/carta"
@@ -573,24 +959,32 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                         <span>Ver la carta</span>
                         <ArrowUpRight className="w-4 h-4 shrink-0" />
                       </a>
-                      <button
-                        onClick={() => handleOpenOrder()}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-black/35 hover:bg-white/15 border-[1.5px] border-white/85 backdrop-blur-sm active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
-                      >
-                        <Phone className="w-4 h-4 shrink-0" />
-                        <span>Pedir · {orderPhone}</span>
-                      </button>
+                      {isSettingsLoading ? (
+                        <div className="w-full sm:w-44 h-12 rounded-full bg-white/10 animate-pulse" />
+                      ) : (
+                        orderPhone && (
+                          <button
+                            onClick={() => handleOpenOrder()}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-black/35 hover:bg-white/15 border-[1.5px] border-white/85 backdrop-blur-sm active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
+                          >
+                            <Phone className="w-4 h-4 shrink-0" />
+                            <span>Pedir · {orderPhone}</span>
+                          </button>
+                        )
+                      )}
                     </div>
                   </div>
 
-                  {/* Right Column: Editorial Headline + Business Hours + Daily Offer Card */}
+                  {/* Right Column */}
                   <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left space-y-7">
                     <div className="max-w-xl space-y-4">
                       <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.08] [text-wrap:balance]">
                         Horneado al momento
-                        <span className="block mt-1 font-normal italic text-[#F5B324]">
-                          para compartir en {siteSettings.city}
-                        </span>
+                        {city && (
+                          <span className="block mt-1 font-normal italic text-[#F5B324]">
+                            para compartir en {city}
+                          </span>
+                        )}
                       </h1>
 
                       <p className="text-sm sm:text-base text-[#E6DFD7] leading-relaxed">
@@ -598,71 +992,78 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                       </p>
                     </div>
 
-                    {/* Real Business Hours Block */}
-                    {localSchedule.isActive && (
-                      <div className="w-full max-w-md rounded-2xl bg-[#1C1B19]/90 border border-white/15 px-5 py-3.5 shadow-lg">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
-                          <span className="text-xs font-semibold tracking-wider uppercase text-[#F5B324]">
-                            {localSchedule.title}
-                          </span>
-                          <div className="flex items-center justify-center sm:justify-end gap-2.5 text-sm font-medium text-white tabular-nums">
-                            <Clock className="w-4 h-4 text-[#F5B324] shrink-0" />
-                            <span>
-                              {localSchedule.openTimeDisplay} — {localSchedule.closeTimeDisplay}
-                            </span>
-                          </div>
-                        </div>
+                    {/* Schedule Block */}
+                    {schedulesState.status === 'loading' ? (
+                      <div className="w-full max-w-md rounded-2xl bg-[#1C1B19]/90 border border-white/15 px-5 py-4 animate-pulse">
+                        <div className="h-4 w-48 rounded bg-white/15" />
                       </div>
-                    )}
-
-                    {/* Daily Offer Card */}
-                    {dailyOffer && dailyOffer.isActive && (
-                      <div className="w-full max-w-md animate-float-slow rounded-2xl bg-[#1F1D1B]/95 border border-white/15 p-5 shadow-2xl text-left">
-                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B324] uppercase tracking-wider">
-                            <span>{dailyOffer.badgeText}</span>
-                            <span aria-hidden="true" className="text-white/30">·</span>
-                            <span className="text-[#D6CFC7]">{siteSettings.city}</span>
-                          </div>
-                        </div>
-
-                        <div className="py-4">
-                          <div className="relative rounded-xl overflow-hidden border border-white/10 aspect-[16/10] bg-[#141311]">
-                            <img
-                              src={dailyOffer.item.image}
-                              srcSet={`${dailyOffer.item.imageSmall} 320w, ${dailyOffer.item.image} 720w`}
-                              sizes="(max-width: 640px) calc(100vw - 4.5rem), 400px"
-                              width={dailyOffer.item.imageWidth}
-                              height={dailyOffer.item.imageHeight}
-                              loading="eager"
-                              decoding="async"
-                              fetchPriority="high"
-                              alt={`${dailyOffer.item.name} — ${dailyOffer.badgeText} en ${PIZZA_FACTORY_BRAND}`}
-                              className="w-full h-full object-cover"
-                            />
-                            <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 shadow-md tabular-nums">
-                              {dailyOffer.item.price} {dailyOffer.item.currency || siteSettings.currency}
+                    ) : schedulesErrorInfo ? (
+                      <div className="w-full max-w-md rounded-2xl bg-[#1C1B19]/90 border border-[#FCA5A5]/40 px-5 py-3.5 text-xs text-[#FCA5A5]">
+                        {schedulesErrorInfo.message}
+                      </div>
+                    ) : (
+                      localSchedule &&
+                      localSchedule.isActive && (
+                        <div className="w-full max-w-md rounded-2xl bg-[#1C1B19]/90 border border-white/15 px-5 py-3.5 shadow-lg">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
+                            <span className="text-xs font-semibold tracking-wider uppercase text-[#F5B324]">
+                              {localSchedule.title}
+                            </span>
+                            <div className="flex items-center justify-center sm:justify-end gap-2.5 text-sm font-medium text-white tabular-nums">
+                              <Clock className="w-4 h-4 text-[#F5B324] shrink-0" />
+                              <span>
+                                {localSchedule.openTimeDisplay} — {localSchedule.closeTimeDisplay}
+                              </span>
                             </div>
                           </div>
                         </div>
+                      )
+                    )}
 
-                        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <h2 className="font-serif text-base font-bold text-white truncate">
-                              {dailyOffer.item.name}
-                            </h2>
-                            <p className="text-xs text-[#C8C0B7] truncate">
-                              {dailyOffer.ctaSubtitle}
-                            </p>
-                          </div>
-                          <button
-                            onClick={handleOpenDailyOffer}
-                            className="px-5 py-2.5 min-h-[40px] rounded-full text-xs font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-95 transition-all shrink-0 cursor-pointer"
-                          >
-                            Pedir
-                          </button>
-                        </div>
-                      </div>
+                    {/* Daily Offer Card (Reactive from Convex; hidden if none active) */}
+                    {useConvex ? (
+                      <ConvexErrorBoundary
+                        fallback={(error, reset) => {
+                          const info = formatConvexQueryError(
+                            error,
+                            'api.dailyOffers.getActiveDailyOffer'
+                          );
+                          return (
+                            <div className="w-full max-w-md rounded-2xl bg-[#1F1D1B]/95 border border-[#FCA5A5]/40 p-4 text-left space-y-2">
+                              <div className="flex items-center gap-2 text-xs font-semibold text-[#FCA5A5]">
+                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                <span>No se pudo cargar la oferta del día</span>
+                              </div>
+                              <p className="text-xs text-[#E6DFD7]">{info.message}</p>
+                              <button
+                                type="button"
+                                onClick={reset}
+                                className="text-xs font-bold text-[#F5B324] hover:underline cursor-pointer"
+                              >
+                                Reintentar
+                              </button>
+                            </div>
+                          );
+                        }}
+                      >
+                        <ConvexDailyOfferSlot
+                          currency={currency}
+                          city={city}
+                          brandName={brandName}
+                          onOrderDailyOffer={handleOpenDailyOffer}
+                        />
+                      </ConvexErrorBoundary>
+                    ) : (
+                      fallbackDailyOffer &&
+                      fallbackDailyOffer.isActive && (
+                        <DailyOfferCard
+                          dailyOffer={fallbackDailyOffer}
+                          currency={currency}
+                          city={city}
+                          brandName={brandName}
+                          onOrderDailyOffer={handleOpenDailyOffer}
+                        />
+                      )
                     )}
                   </div>
                 </div>
@@ -674,25 +1075,36 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               <div className="animate-marquee flex items-center whitespace-nowrap text-white font-bold text-xs sm:text-sm tracking-[0.2em] uppercase select-none">
                 {[...Array(4)].map((_, i) => (
                   <span key={i} className="flex items-center gap-8 px-4">
-                    <span>PIZZA FACTORY</span>
-                    <span className="text-[#F5B324]">•</span>
-                    <span>EL SABOR SE FABRICA AQUÍ</span>
+                    <span>{brandName.toUpperCase()}</span>
+                    {heroHeadline && (
+                      <>
+                        <span className="text-[#F5B324]">•</span>
+                        <span>{heroHeadline.toUpperCase()}</span>
+                      </>
+                    )}
                     <span className="text-[#F5B324]">•</span>
                     <span>PIZZAS</span>
                     <span className="text-[#F5B324]">•</span>
                     <span>ESPAGUETIS</span>
                     <span className="text-[#F5B324]">•</span>
                     <span>HAMBURGUESAS</span>
-                    <span className="text-[#F5B324]">•</span>
-                    <span>{siteSettings.city.toUpperCase()}</span>
+                    {city && (
+                      <>
+                        <span className="text-[#F5B324]">•</span>
+                        <span>{city.toUpperCase()}</span>
+                      </>
+                    )}
                     <span className="text-[#F5B324]">•</span>
                   </span>
                 ))}
               </div>
             </section>
 
-            {/* SECCIÓN "LA CASA" — Warm Cream Surface */}
-            <section id="la-casa" className="bg-[#FAF7F2] text-[#1C1B19] py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8">
+            {/* SECCIÓN "LA CASA" */}
+            <section
+              id="la-casa"
+              className="bg-[#FAF7F2] text-[#1C1B19] py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8"
+            >
               <div className="max-w-7xl mx-auto">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
                   <div className="lg:col-span-7 space-y-2">
@@ -700,10 +1112,12 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                       La casa
                     </span>
                     <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[#1C1B19] [text-wrap:balance]">
-                      Un rincón de {siteSettings.city}
-                      <span className="block mt-1.5 font-normal italic text-[#C83223]">
-                        donde el sabor se fabrica aquí
-                      </span>
+                      Un rincón de {city || 'la ciudad'}
+                      {heroHeadline && (
+                        <span className="block mt-1.5 font-normal italic text-[#C83223]">
+                          {heroHeadline.toLowerCase()}
+                        </span>
+                      )}
                     </h2>
                   </div>
                   <div className="lg:col-span-5">
@@ -728,7 +1142,8 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                     </div>
                     <div className="pt-4 border-t border-[#EEE8E0]">
                       <span className="text-xs font-semibold text-[#78716C]">
-                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                        {brandName}
+                        {city ? ` · ${city}` : ''}
                       </span>
                     </div>
                   </div>
@@ -747,7 +1162,8 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                     </div>
                     <div className="pt-4 border-t border-[#EEE8E0]">
                       <span className="text-xs font-semibold text-[#78716C]">
-                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                        {brandName}
+                        {city ? ` · ${city}` : ''}
                       </span>
                     </div>
                   </div>
@@ -766,7 +1182,8 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                     </div>
                     <div className="pt-4 border-t border-[#EEE8E0]">
                       <span className="text-xs font-semibold text-[#78716C]">
-                        {PIZZA_FACTORY_BRAND} · {siteSettings.city}
+                        {brandName}
+                        {city ? ` · ${city}` : ''}
                       </span>
                     </div>
                   </div>
@@ -774,8 +1191,11 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               </div>
             </section>
 
-            {/* SECCIÓN "ESPECIALIDADES DE LA CASA" — Dark Charcoal Surface */}
-            <section id="especialidades" className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#1C1B19] border-y border-white/10">
+            {/* SECCIÓN "ESPECIALIDADES DE LA CASA" */}
+            <section
+              id="especialidades"
+              className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#1C1B19] border-y border-white/10"
+            >
               <div className="max-w-7xl mx-auto">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-end mb-10 md:mb-14">
                   <div className="lg:col-span-7 space-y-2">
@@ -791,63 +1211,52 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                   </div>
                   <div className="lg:col-span-5">
                     <p className="text-base text-[#D6CFC7] leading-relaxed">
-                      Cuatro clásicos de nuestra carta que nunca fallan. Toca cualquiera para armar tu pedido al instante.
+                      Los destacados seleccionados de nuestra carta. Toca cualquiera para armar tu pedido al instante.
                     </p>
                   </div>
                 </div>
 
-                {featuredItems.length === 0 ? (
-                  <div className="rounded-2xl p-8 text-center bg-[#252320] border border-white/10 text-sm text-[#D6CFC7]">
-                    No hay especialidades destacadas disponibles en este momento.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {featuredItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="rounded-2xl overflow-hidden bg-[#252320] border border-white/10 hover:border-[#F5B324]/50 transition-all duration-200 hover:-translate-y-0.5 shadow-lg group flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="relative aspect-[4/3] overflow-hidden bg-[#141311]">
-                            <img
-                              src={item.image}
-                              srcSet={`${item.imageSmall} 320w, ${item.image} 720w`}
-                              sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 45vw, 290px"
-                              width={item.imageWidth}
-                              height={item.imageHeight}
-                              loading="lazy"
-                              decoding="async"
-                              alt={`${item.name} en ${PIZZA_FACTORY_BRAND}, ${siteSettings.city}`}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                            <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold bg-[#141311]/90 text-[#FBBF24] border border-white/15 tabular-nums">
-                              {item.price} {item.currency || siteSettings.currency}
-                            </div>
+                {useConvex ? (
+                  <ConvexErrorBoundary
+                    fallback={(error, reset) => {
+                      const info = formatConvexQueryError(
+                        error,
+                        'api.featuredProducts.listFeaturedProducts'
+                      );
+                      return (
+                        <div className="rounded-2xl p-8 text-center bg-[#252320] border border-[#FCA5A5]/40 space-y-3">
+                          <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#FCA5A5]">
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                            <span>No se pudieron cargar los productos destacados desde Convex</span>
                           </div>
-                          <div className="p-5 pb-2 space-y-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B324]">
-                              {item.categoryLabel}
-                            </p>
-                            <h3 className="font-serif text-lg font-bold text-white group-hover:text-[#F5B324] transition-colors">
-                              {item.name}
-                            </h3>
-                            <p className="text-xs text-[#C8C0B7] leading-relaxed">
-                              {item.description}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="px-5 pb-4 pt-2">
+                          <p className="text-xs text-[#E6DFD7]">{info.message}</p>
                           <button
-                            onClick={() => handleOpenOrder(item)}
-                            className="text-xs font-bold text-[#F5B324] group-hover:text-white inline-flex items-center gap-1 py-2 transition-colors cursor-pointer"
+                            type="button"
+                            onClick={reset}
+                            className="px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] transition-colors cursor-pointer"
                           >
-                            <span>Pedir especialidad</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
+                            Reintentar
                           </button>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      );
+                    }}
+                  >
+                    <ConvexFeaturedProductsSlot
+                      currency={currency}
+                      brandName={brandName}
+                      city={city}
+                      onOrderItem={handleOpenOrder}
+                    />
+                  </ConvexErrorBoundary>
+                ) : (
+                  <FeaturedProductsGrid
+                    status={fallbackFeaturedItems.length > 0 ? 'ready' : 'empty'}
+                    items={fallbackFeaturedItems}
+                    currency={currency}
+                    brandName={brandName}
+                    city={city}
+                    onOrderItem={handleOpenOrder}
+                  />
                 )}
 
                 <div className="mt-12 flex justify-center">
@@ -866,8 +1275,11 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               </div>
             </section>
 
-            {/* SECCIÓN "CÓMO PEDIR" — Warm Cream Surface */}
-            <section id="como-pedir" className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#FAF7F2] text-[#1C1B19]">
+            {/* SECCIÓN "CÓMO PEDIR" */}
+            <section
+              id="como-pedir"
+              className="py-16 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 bg-[#FAF7F2] text-[#1C1B19]"
+            >
               <div className="max-w-7xl mx-auto space-y-10 md:space-y-14">
                 <div className="space-y-2 text-center max-w-2xl mx-auto">
                   <span className="text-xs uppercase tracking-[0.2em] font-bold text-[#C83223]">
@@ -887,10 +1299,12 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                       1
                     </div>
                     <h3 className="font-serif text-xl font-bold text-[#1C1B19]">
-                      Llama al {orderPhone}
+                      {orderPhone ? `Llama al ${orderPhone}` : 'Llámanos por teléfono'}
                     </h3>
                     <p className="text-sm text-[#575049] leading-relaxed">
-                      Haz tu pedido antes de las {deliverySchedule.closeTimeDisplay} para que tu domicilio salga a tiempo y llegue caliente.
+                      {deliverySchedule && deliverySchedule.isActive
+                        ? `Haz tu pedido antes de las ${deliverySchedule.closeTimeDisplay} para que tu domicilio salga a tiempo y llegue caliente.`
+                        : 'Haz tu pedido por teléfono o WhatsApp para que salga a tiempo y llegue caliente.'}
                     </p>
                   </div>
 
@@ -927,17 +1341,23 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               className="relative overflow-hidden py-16 sm:py-24 md:py-28 px-4 sm:px-6 lg:px-8 bg-[#141311]"
             >
               <div className="absolute inset-0 z-0">
-                <img
-                  src={brandAssets.bannerImage}
-                  srcSet={`${brandAssets.bannerImageSmall} 720w, ${brandAssets.bannerImage} 1280w`}
-                  sizes="100vw"
-                  width={1280}
-                  height={714}
-                  loading="lazy"
-                  decoding="async"
-                  alt={`Espagueti y especialidades calientes de ${PIZZA_FACTORY_BRAND} en ${siteSettings.city}`}
-                  className="w-full h-full object-cover object-center"
-                />
+                {brandAssets?.bannerImage && (
+                  <img
+                    src={brandAssets.bannerImage}
+                    srcSet={
+                      hasBannerPair
+                        ? `${brandAssets.bannerImageSmall} 720w, ${brandAssets.bannerImage} 1280w`
+                        : undefined
+                    }
+                    sizes={hasBannerPair ? '100vw' : undefined}
+                    width={1280}
+                    height={714}
+                    loading="lazy"
+                    decoding="async"
+                    alt={`Espagueti y especialidades calientes de ${brandName}${city ? ` en ${city}` : ''}`}
+                    className="w-full h-full object-cover object-center"
+                  />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-r from-[#141311] via-[#141311]/90 to-[#141311]/55" />
               </div>
 
@@ -946,7 +1366,7 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                   <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight [text-wrap:balance]">
                     Hoy se come caliente
                     <span className="block mt-1 font-normal italic text-[#F5B324]">
-                      en {PIZZA_FACTORY_BRAND}.
+                      en {brandName}.
                     </span>
                   </h2>
 
@@ -955,13 +1375,15 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
                   </p>
 
                   <div className="flex flex-col sm:flex-row gap-3.5 pt-2">
-                    <button
-                      onClick={() => handleOpenOrder()}
-                      className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-[0.98] shadow-xl transition-all cursor-pointer"
-                    >
-                      <Phone className="w-4 h-4" />
-                      <span>Llamar: {orderPhone}</span>
-                    </button>
+                    {orderPhone && (
+                      <button
+                        onClick={() => handleOpenOrder()}
+                        className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider text-white bg-[#D93829] hover:bg-[#BF2B1D] active:scale-[0.98] shadow-xl transition-all cursor-pointer"
+                      >
+                        <Phone className="w-4 h-4" />
+                        <span>Llamar: {orderPhone}</span>
+                      </button>
+                    )}
                     <a
                       href="/carta"
                       onClick={(e) => {
@@ -988,31 +1410,36 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
         className="bg-[#141311] border-t border-white/10 pt-12 pb-10 sm:pt-16 sm:pb-12 px-4 sm:px-6 lg:px-8 text-[#E6DFD7]"
       >
         <div className="max-w-7xl mx-auto space-y-10 sm:space-y-12">
-          <h2 className="sr-only">Información y contacto de {PIZZA_FACTORY_BRAND}</h2>
+          <h2 className="sr-only">Información y contacto de {brandName}</h2>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 sm:gap-10">
             {/* Brand */}
             <div className="md:col-span-5 space-y-4">
               <div className="flex items-center gap-3.5">
-                <img
-                  src={PIZZA_FACTORY_LOGO}
-                  width={1600}
-                  height={1600}
-                  loading="lazy"
-                  decoding="async"
-                  alt={`Logo de ${PIZZA_FACTORY_BRAND}`}
-                  className="w-16 h-16 aspect-square object-contain shrink-0"
-                />
+                {brandAssets?.logo && (
+                  <img
+                    src={brandAssets.logo}
+                    width={1600}
+                    height={1600}
+                    loading="lazy"
+                    decoding="async"
+                    alt={`Logo de ${brandName}`}
+                    className="w-16 h-16 aspect-square object-contain shrink-0"
+                  />
+                )}
                 <div>
                   <p className="font-serif text-xl font-bold text-white tracking-tight">
-                    {PIZZA_FACTORY_BRAND}
+                    {brandName}
                   </p>
-                  <p className="text-xs tracking-[0.18em] uppercase text-[#F5B324] font-semibold">
-                    {PIZZA_FACTORY_TAGLINE}
-                  </p>
+                  {heroHeadline && (
+                    <p className="text-xs tracking-[0.18em] uppercase text-[#F5B324] font-semibold">
+                      {heroHeadline}
+                    </p>
+                  )}
                 </div>
               </div>
               <p className="text-sm text-[#C8C0B7] leading-relaxed max-w-md">
-                Pizzas artesanales, espaguetis, hamburguesas y café recién colado en {siteSettings.city}.
+                Pizzas artesanales, espaguetis, hamburguesas y café recién colado
+                {city ? ` en ${city}` : ''}.
               </p>
             </div>
 
@@ -1021,31 +1448,47 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5B324]">
                 CONTACTO
               </h3>
-              <p className="text-sm text-[#E6DFD7] flex items-center gap-2 py-0.5">
-                <MapPin className="w-4 h-4 text-[#F5B324] shrink-0" />
-                <span>{siteSettings.locationLabel}</span>
-              </p>
-              <p className="text-sm text-white flex items-center gap-2 font-mono">
-                <Phone className="w-4 h-4 text-[#F5B324] shrink-0" />
-                <a
-                  href={`tel:${orderPhone}`}
-                  className="hover:text-[#F5B324] font-bold text-base py-1 inline-block transition-colors tabular-nums"
-                >
-                  {orderPhone}
-                </a>
-              </p>
-              <p className="text-sm text-[#E6DFD7] flex items-center gap-2">
-                <Facebook className="w-4 h-4 text-[#F5B324] shrink-0" />
-                <a
-                  href={siteSettings.facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#F5B324] transition-colors inline-flex items-center gap-1 py-1"
-                >
-                  <span>{PIZZA_FACTORY_BRAND}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#F5B324] shrink-0" />
-                </a>
-              </p>
+              {isSettingsLoading ? (
+                <div className="space-y-2 pt-1">
+                  <div className="h-4 w-56 rounded bg-white/10 animate-pulse" />
+                  <div className="h-4 w-32 rounded bg-white/10 animate-pulse" />
+                  <div className="h-4 w-40 rounded bg-white/10 animate-pulse" />
+                </div>
+              ) : (
+                <>
+                  {locationLabel && (
+                    <p className="text-sm text-[#E6DFD7] flex items-center gap-2 py-0.5">
+                      <MapPin className="w-4 h-4 text-[#F5B324] shrink-0" />
+                      <span>{locationLabel}</span>
+                    </p>
+                  )}
+                  {orderPhone && (
+                    <p className="text-sm text-white flex items-center gap-2 font-mono">
+                      <Phone className="w-4 h-4 text-[#F5B324] shrink-0" />
+                      <a
+                        href={`tel:${orderPhone}`}
+                        className="hover:text-[#F5B324] font-bold text-base py-1 inline-block transition-colors tabular-nums"
+                      >
+                        {orderPhone}
+                      </a>
+                    </p>
+                  )}
+                  {facebookUrl && (
+                    <p className="text-sm text-[#E6DFD7] flex items-center gap-2">
+                      <Facebook className="w-4 h-4 text-[#F5B324] shrink-0" />
+                      <a
+                        href={facebookUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#F5B324] transition-colors inline-flex items-center gap-1 py-1"
+                      >
+                        <span>{facebookName}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[#F5B324] shrink-0" />
+                      </a>
+                    </p>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Delivery Schedule */}
@@ -1053,32 +1496,43 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5B324]">
                 HORARIO DE DOMICILIO
               </h3>
-              <p className="text-sm text-[#C8C0B7] leading-relaxed">
-                Pedidos a domicilio antes de las{' '}
-                <strong className="text-white tabular-nums">
-                  {deliverySchedule.closeTimeDisplay}
-                </strong>
-                .
-              </p>
+              {schedulesState.status === 'loading' ? (
+                <div className="h-4 w-44 rounded bg-white/10 animate-pulse" />
+              ) : deliverySchedule && deliverySchedule.isActive ? (
+                <p className="text-sm text-[#C8C0B7] leading-relaxed">
+                  Pedidos a domicilio antes de las{' '}
+                  <strong className="text-white tabular-nums">
+                    {deliverySchedule.closeTimeDisplay}
+                  </strong>
+                  .
+                </p>
+              ) : (
+                <p className="text-sm text-[#C8C0B7] leading-relaxed">
+                  Horario de domicilio no disponible actualmente.
+                </p>
+              )}
             </div>
           </div>
 
           <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A8A098] text-center sm:text-left">
             <span>
-              © 2026 {PIZZA_FACTORY_BRAND} — {siteSettings.locationLabel}
+              © 2026 {brandName}
+              {locationLabel ? ` — ${locationLabel}` : ''}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[#C8C0B7]">
-              <span>Desarrollado por</span>
-              <img
-                src={brandAssets.developerLogo}
-                width={240}
-                height={61}
-                loading="lazy"
-                decoding="async"
-                alt="Desarrollado por Nectys"
-                className="h-5 sm:h-[22px] w-auto object-contain translate-y-[1.5px]"
-              />
-            </span>
+            {brandAssets?.developerLogo && (
+              <span className="inline-flex items-center gap-1.5 text-[#C8C0B7]">
+                <span>Desarrollado por</span>
+                <img
+                  src={brandAssets.developerLogo}
+                  width={240}
+                  height={61}
+                  loading="lazy"
+                  decoding="async"
+                  alt="Desarrollado por Nectys"
+                  className="h-5 sm:h-[22px] w-auto object-contain translate-y-[1.5px]"
+                />
+              </span>
+            )}
           </div>
         </div>
       </footer>
@@ -1092,32 +1546,34 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
             : 'opacity-0 translate-y-6 pointer-events-none'
         }`}
       >
-        <button
-          onClick={() => handleOpenOrder()}
-          tabIndex={showFloatingOrder ? 0 : -1}
-          className="flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] border border-white/20 shadow-2xl hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer max-w-full"
-          aria-label={
-            totalOrderCount > 0
-              ? `Ver tu pedido (${totalOrderCount} productos)`
-              : `Pedir por teléfono al ${orderPhone}`
-          }
-        >
-          {totalOrderCount > 0 ? (
-            <>
-              <ClipboardList className="w-4 h-4 shrink-0" />
-              <span className="tracking-wide truncate tabular-nums">
-                Tu pedido ({totalOrderCount}) · ${totalOrderAmount} CUP
-              </span>
-            </>
-          ) : (
-            <>
-              <Phone className="w-4 h-4 fill-current shrink-0" />
-              <span className="tracking-wide whitespace-nowrap tabular-nums">
-                Pedir · {orderPhone}
-              </span>
-            </>
-          )}
-        </button>
+        {(totalOrderCount > 0 || orderPhone) && (
+          <button
+            onClick={() => handleOpenOrder()}
+            tabIndex={showFloatingOrder ? 0 : -1}
+            className="flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-bold text-[#1A140E] bg-[#EB8C00] hover:bg-[#D98000] border border-white/20 shadow-2xl hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer max-w-full"
+            aria-label={
+              totalOrderCount > 0
+                ? `Ver tu pedido (${totalOrderCount} productos)`
+                : `Pedir por teléfono al ${orderPhone}`
+            }
+          >
+            {totalOrderCount > 0 ? (
+              <>
+                <ClipboardList className="w-4 h-4 shrink-0" />
+                <span className="tracking-wide truncate tabular-nums">
+                  Tu pedido ({totalOrderCount}) · ${totalOrderAmount} {currency}
+                </span>
+              </>
+            ) : (
+              <>
+                <Phone className="w-4 h-4 fill-current shrink-0" />
+                <span className="tracking-wide whitespace-nowrap tabular-nums">
+                  Pedir · {orderPhone}
+                </span>
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Order / Call Modal (code-split & mounted on demand) */}
@@ -1128,11 +1584,11 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
             mode={orderMode}
             step={orderStep}
             orderItems={
-              orderMode === 'daily-offer' && dailyOffer
-                ? [{ item: dailyOffer.item, quantity: dailyOfferQty }]
+              orderMode === 'daily-offer' && selectedDailyOffer
+                ? [{ item: selectedDailyOffer.item, quantity: dailyOfferQty }]
                 : orderItems
             }
-            siteSettings={siteSettings}
+            siteSettings={effectiveSettings}
             deliverySchedule={deliverySchedule}
             onChangeStep={setOrderStep}
             onUpdateQuantity={handleUpdateQuantity}
@@ -1146,14 +1602,130 @@ function RestaurantAppContent({ data, useConvex }: RestaurantAppContentProps) {
   );
 }
 
+const ConvexSiteSettingsBridge: React.FC<{
+  onUpdate: (result: { status: QueryLoadStatus; siteSettings: SiteSettingsData | null }) => void;
+}> = ({ onUpdate }) => {
+  const result = useSiteSettingsConvex();
+  useEffect(() => {
+    onUpdate(result);
+  }, [onUpdate, result]);
+  return null;
+};
+
 function ConvexConnectedApp() {
-  const data = useHomeConvexData();
-  return <RestaurantAppContent data={data} useConvex={true} />;
+  const [settingsState, setSettingsState] = useState<{
+    status: QueryLoadStatus;
+    siteSettings: SiteSettingsData | null;
+    error: Error | null;
+  }>({
+    status: 'loading',
+    siteSettings: null,
+    error: null,
+  });
+
+  const [schedulesState, setSchedulesState] = useState<SchedulesState>({
+    status: 'loading',
+    localSchedule: null,
+    deliverySchedule: null,
+    error: null,
+  });
+
+  const handleSettingsUpdate = useCallback(
+    (res: { status: QueryLoadStatus; siteSettings: SiteSettingsData | null }) => {
+      setSettingsState({ status: res.status, siteSettings: res.siteSettings, error: null });
+    },
+    []
+  );
+
+  const handleSchedulesUpdate = useCallback((next: SchedulesState) => {
+    setSchedulesState(next);
+  }, []);
+
+  const handleSettingsError = useCallback((err: Error) => {
+    setSettingsState({ status: 'empty', siteSettings: null, error: err });
+  }, []);
+
+  const handleSchedulesError = useCallback((err: Error) => {
+    setSchedulesState({
+      status: 'ready',
+      localSchedule: null,
+      deliverySchedule: null,
+      error: err,
+    });
+  }, []);
+
+  return (
+    <>
+      <ConvexErrorBoundary
+        fallback={(error) => (
+          <SettingsErrorReporter error={error} onReport={handleSettingsError} />
+        )}
+      >
+        <ConvexSiteSettingsBridge onUpdate={handleSettingsUpdate} />
+      </ConvexErrorBoundary>
+
+      <ConvexErrorBoundary
+        fallback={(error) => (
+          <SchedulesErrorReporter error={error} onReport={handleSchedulesError} />
+        )}
+      >
+        <ConvexSchedulesBridge onUpdate={handleSchedulesUpdate} />
+      </ConvexErrorBoundary>
+
+      <RestaurantAppShell
+        useConvex={true}
+        settingsStatus={settingsState.status}
+        siteSettings={settingsState.siteSettings}
+        settingsError={settingsState.error}
+        schedulesState={schedulesState}
+      />
+    </>
+  );
 }
 
+const SettingsErrorReporter: React.FC<{
+  error: Error;
+  onReport: (err: Error) => void;
+}> = ({ error, onReport }) => {
+  useEffect(() => {
+    onReport(error);
+  }, [error, onReport]);
+  return null;
+};
+
+const SchedulesErrorReporter: React.FC<{
+  error: Error;
+  onReport: (err: Error) => void;
+}> = ({ error, onReport }) => {
+  useEffect(() => {
+    onReport(error);
+  }, [error, onReport]);
+  return null;
+};
+
 function FallbackApp() {
-  const data = useHomeFallbackData();
-  return <RestaurantAppContent data={data} useConvex={false} />;
+  const fallback = useHomeFallbackData();
+  const schedulesState: SchedulesState = useMemo(
+    () => ({
+      status: 'ready',
+      localSchedule: fallback.localSchedule,
+      deliverySchedule: fallback.deliverySchedule,
+      error: null,
+    }),
+    [fallback.deliverySchedule, fallback.localSchedule]
+  );
+
+  return (
+    <RestaurantAppShell
+      useConvex={false}
+      settingsStatus="ready"
+      siteSettings={fallback.siteSettings}
+      settingsError={null}
+      schedulesState={schedulesState}
+      fallbackDailyOffer={fallback.dailyOffer}
+      fallbackFeaturedItems={fallback.featuredItems}
+    />
+  );
 }
 
 export default function App() {
@@ -1162,10 +1734,8 @@ export default function App() {
   }
 
   return (
-    <ConvexErrorBoundary fallback={<FallbackApp />}>
-      <ConvexProvider client={convexClient}>
-        <ConvexConnectedApp />
-      </ConvexProvider>
-    </ConvexErrorBoundary>
+    <ConvexProvider client={convexClient}>
+      <ConvexConnectedApp />
+    </ConvexProvider>
   );
 }

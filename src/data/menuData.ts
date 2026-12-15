@@ -11,13 +11,16 @@ import nectysLogoSrc from '../assets/images/nectys.webp';
 
 export interface MenuCategoryItem {
   id: string;
+  docId?: string;
   label: string;
   badgeLabel?: string;
+  sortOrder?: number;
 }
 
 export interface MenuItem {
   id: string;
   category: string;
+  categoryId?: string;
   categoryLabel: string;
   name: string;
   description: string;
@@ -28,6 +31,7 @@ export interface MenuItem {
   imageWidth: number;
   imageHeight: number;
   tag?: string;
+  sortOrder?: number;
   isSpecialty?: boolean;
   isDailyOffer?: boolean;
 }

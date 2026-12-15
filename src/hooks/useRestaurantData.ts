@@ -14,11 +14,44 @@ import {
   ScheduleInfo,
   SiteSettingsData,
 } from '../data/menuData';
-import { resolveAssetRef, resolveProductImages } from '../lib/imageResolver';
+import {
+  resolveAssetRef,
+  resolveBannerImagePair,
+  resolveProductImages,
+} from '../lib/imageResolver';
 
-export interface HomeRestaurantData {
+export type QueryLoadStatus = 'loading' | 'empty' | 'ready';
+
+export interface SiteSettingsQueryResult {
+  status: QueryLoadStatus;
+  siteSettings: SiteSettingsData | null;
+}
+
+export interface SchedulesQueryResult {
+  status: 'loading' | 'ready';
+  localSchedule: ScheduleInfo | null;
+  deliverySchedule: ScheduleInfo | null;
+}
+
+export interface DailyOfferQueryResult {
+  status: QueryLoadStatus;
+  dailyOffer: DailyOfferData | null;
+}
+
+export interface FeaturedProductsQueryResult {
+  status: QueryLoadStatus;
+  items: MenuItem[];
+}
+
+export interface MenuCatalogData {
   source: 'convex' | 'fallback';
+  status: QueryLoadStatus;
   isLoading: boolean;
+  categories: MenuCategoryItem[];
+  items: MenuItem[];
+}
+
+export interface HomeFallbackData {
   siteSettings: SiteSettingsData;
   localSchedule: ScheduleInfo;
   deliverySchedule: ScheduleInfo;
@@ -26,116 +59,108 @@ export interface HomeRestaurantData {
   featuredItems: MenuItem[];
 }
 
-export interface MenuCatalogData {
-  source: 'convex' | 'fallback';
-  isLoading: boolean;
-  categories: MenuCategoryItem[];
-  items: MenuItem[];
-}
+export const FEATURED_HOME_SECTION_KEY = 'featured-home';
 
-function getFallbackDailyOffer(): DailyOfferData {
-  const item = MENU_ITEMS.find((entry) => entry.isDailyOffer) ?? MENU_ITEMS[0];
-  return {
-    item,
-    badgeText: 'La oferta del día',
-    eyebrowLabel: 'DESDE BAYAMO',
-    locationBadge: 'BAYAMO • CUBA',
-    ctaSubtitle: 'Llama y pide la tuya',
-    isActive: true,
-  };
-}
-
-function getFallbackFeaturedItems(): MenuItem[] {
-  return MENU_ITEMS.filter((entry) => entry.isSpecialty).slice(0, 4);
-}
-
-export function useHomeFallbackData(): HomeRestaurantData {
-  return useMemo(
-    () => ({
-      source: 'fallback',
-      isLoading: false,
+export function useHomeFallbackData(): HomeFallbackData {
+  return useMemo(() => {
+    const dailyItem = MENU_ITEMS.find((entry) => entry.isDailyOffer) ?? MENU_ITEMS[0];
+    return {
       siteSettings: FALLBACK_SITE_SETTINGS,
       localSchedule: FALLBACK_LOCAL_SCHEDULE,
       deliverySchedule: FALLBACK_DELIVERY_SCHEDULE,
-      dailyOffer: getFallbackDailyOffer(),
-      featuredItems: getFallbackFeaturedItems(),
-    }),
-    []
-  );
+      dailyOffer: {
+        item: dailyItem,
+        badgeText: 'La oferta del día',
+        eyebrowLabel: 'DESDE BAYAMO',
+        locationBadge: 'BAYAMO • CUBA',
+        ctaSubtitle: 'Llama y pide la tuya',
+        isActive: true,
+      },
+      featuredItems: MENU_ITEMS.filter((entry) => entry.isSpecialty).slice(0, 4),
+    };
+  }, []);
 }
 
-export function useHomeConvexData(): HomeRestaurantData {
+export function useSiteSettingsConvex(): SiteSettingsQueryResult {
   const rawSettings = useQuery(api.siteSettings.getSiteSettings);
-  const rawSchedules = useQuery(api.schedules.listSchedules, {});
-  const rawDeliverySlots = useQuery(api.schedules.getDeliveryTimeSlots);
-  const rawDailyOffer = useQuery(api.dailyOffers.getActiveDailyOffer);
-  const rawFeatured = useQuery(api.featuredProducts.listFeaturedProducts, {});
 
   return useMemo(() => {
-    const isLoading =
-      rawSettings === undefined ||
-      rawSchedules === undefined ||
-      rawDeliverySlots === undefined ||
-      rawDailyOffer === undefined ||
-      rawFeatured === undefined;
+    if (rawSettings === undefined) {
+      return { status: 'loading', siteSettings: null };
+    }
+    if (rawSettings === null) {
+      return { status: 'empty', siteSettings: null };
+    }
 
-    const hasAnyConvexData =
-      rawSettings !== undefined ||
-      rawSchedules !== undefined ||
-      rawDailyOffer !== undefined ||
-      rawFeatured !== undefined;
+    const bannerPair = resolveBannerImagePair(
+      rawSettings.brandAssets?.bannerImage,
+      rawSettings.brandAssets?.bannerImageSmall,
+      FALLBACK_SITE_SETTINGS.brandAssets.bannerImage,
+      FALLBACK_SITE_SETTINGS.brandAssets.bannerImageSmall
+    );
 
-    const siteSettings: SiteSettingsData = rawSettings
+    const siteSettings: SiteSettingsData = {
+      businessName: rawSettings.businessName,
+      shortName: rawSettings.shortName,
+      heroHeadline: rawSettings.heroHeadline,
+      city: rawSettings.city,
+      country: rawSettings.country,
+      locationLabel: rawSettings.locationLabel,
+      orderPhone: rawSettings.orderPhone,
+      whatsappCountryCode: rawSettings.whatsappCountryCode,
+      whatsappNumber: rawSettings.whatsappNumber,
+      facebookName: rawSettings.facebookName,
+      facebookUrl: rawSettings.facebookUrl,
+      currency: rawSettings.currency,
+      publicUrl: rawSettings.publicUrl,
+      brandAssets: {
+        logo: resolveAssetRef(
+          rawSettings.brandAssets?.logo,
+          FALLBACK_SITE_SETTINGS.brandAssets.logo
+        ),
+        heroLogo: resolveAssetRef(
+          rawSettings.brandAssets?.heroLogo,
+          FALLBACK_SITE_SETTINGS.brandAssets.heroLogo
+        ),
+        bannerImage: bannerPair.bannerImage,
+        bannerImageSmall: bannerPair.bannerImageSmall,
+        developerLogo: resolveAssetRef(
+          rawSettings.brandAssets?.developerLogo,
+          FALLBACK_SITE_SETTINGS.brandAssets.developerLogo
+        ),
+        ogImage: resolveAssetRef(
+          rawSettings.brandAssets?.ogImage,
+          FALLBACK_SITE_SETTINGS.brandAssets.ogImage
+        ),
+      },
+    };
+
+    return { status: 'ready', siteSettings };
+  }, [rawSettings]);
+}
+
+export function useSchedulesConvex(): SchedulesQueryResult {
+  const rawSchedules = useQuery(api.schedules.listSchedules, {
+    includeInactive: false,
+  });
+  const rawDeliverySlots = useQuery(api.schedules.getDeliveryTimeSlots);
+
+  return useMemo(() => {
+    if (rawSchedules === undefined || rawDeliverySlots === undefined) {
+      return {
+        status: 'loading',
+        localSchedule: null,
+        deliverySchedule: null,
+      };
+    }
+
+    const sortedSchedules = [...rawSchedules].sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+    );
+
+    const localDoc = sortedSchedules.find((s) => s.key === 'local' && s.isActive);
+    const localSchedule: ScheduleInfo | null = localDoc
       ? {
-          businessName: rawSettings.businessName,
-          shortName: rawSettings.shortName,
-          heroHeadline: rawSettings.heroHeadline,
-          city: rawSettings.city,
-          country: rawSettings.country,
-          locationLabel: FALLBACK_SITE_SETTINGS.locationLabel,
-          orderPhone: FALLBACK_SITE_SETTINGS.orderPhone,
-          whatsappCountryCode: FALLBACK_SITE_SETTINGS.whatsappCountryCode,
-          whatsappNumber: FALLBACK_SITE_SETTINGS.whatsappNumber,
-          facebookName: rawSettings.facebookName,
-          facebookUrl: FALLBACK_SITE_SETTINGS.facebookUrl,
-          currency: rawSettings.currency,
-          publicUrl: rawSettings.publicUrl,
-          brandAssets: {
-            logo: resolveAssetRef(
-              rawSettings.brandAssets.logo,
-              FALLBACK_SITE_SETTINGS.brandAssets.logo
-            ),
-            heroLogo: resolveAssetRef(
-              rawSettings.brandAssets.heroLogo,
-              FALLBACK_SITE_SETTINGS.brandAssets.heroLogo
-            ),
-            bannerImage: resolveAssetRef(
-              rawSettings.brandAssets.bannerImage,
-              FALLBACK_SITE_SETTINGS.brandAssets.bannerImage
-            ),
-            bannerImageSmall: resolveAssetRef(
-              rawSettings.brandAssets.bannerImageSmall,
-              FALLBACK_SITE_SETTINGS.brandAssets.bannerImageSmall
-            ),
-            developerLogo: resolveAssetRef(
-              rawSettings.brandAssets.developerLogo,
-              FALLBACK_SITE_SETTINGS.brandAssets.developerLogo
-            ),
-            ogImage: resolveAssetRef(
-              rawSettings.brandAssets.ogImage,
-              FALLBACK_SITE_SETTINGS.brandAssets.ogImage
-            ),
-          },
-        }
-      : FALLBACK_SITE_SETTINGS;
-
-    let localSchedule = FALLBACK_LOCAL_SCHEDULE;
-    let deliverySchedule = FALLBACK_DELIVERY_SCHEDULE;
-
-    if (rawSchedules !== undefined) {
-      const localDoc = rawSchedules.find((s) => s.key === 'local');
-      if (localDoc) {
-        localSchedule = {
           key: localDoc.key,
           title: localDoc.title,
           openTime24: localDoc.openTime24,
@@ -151,140 +176,177 @@ export function useHomeConvexData(): HomeRestaurantData {
           slots: [],
           advisoryText: localDoc.advisoryText,
           isActive: localDoc.isActive,
-        };
-      }
+        }
+      : null;
 
-      const deliveryDoc = rawSchedules.find((s) => s.key === 'delivery');
-      if (deliveryDoc) {
-        const interval = deliveryDoc.slotIntervalMinutes ?? 15;
-        const slots =
-          rawDeliverySlots && rawDeliverySlots.slots.length > 0
-            ? rawDeliverySlots.slots
-            : buildTimeSlotsFromRange(deliveryDoc.openMinutes, deliveryDoc.closeMinutes, interval);
+    const deliveryDoc = sortedSchedules.find((s) => s.key === 'delivery' && s.isActive);
+    let deliverySchedule: ScheduleInfo | null = null;
 
-        deliverySchedule = {
-          key: deliveryDoc.key,
-          title: deliveryDoc.title,
-          openTime24: deliveryDoc.openTime24,
-          closeTime24: deliveryDoc.closeTime24,
-          openTimeDisplay: deliveryDoc.openTimeDisplay,
-          closeTimeDisplay: deliveryDoc.closeTimeDisplay,
-          openMinutes: deliveryDoc.openMinutes,
-          closeMinutes: deliveryDoc.closeMinutes,
-          slotIntervalMinutes: interval,
-          allowAsapOption: deliveryDoc.allowAsapOption ?? true,
-          asapLabel: deliveryDoc.asapLabel ?? 'Lo antes posible',
-          quickPresets:
-            rawDeliverySlots && rawDeliverySlots.quickPresets.length > 0
-              ? rawDeliverySlots.quickPresets
-              : deliveryDoc.quickPresets ?? FALLBACK_DELIVERY_SCHEDULE.quickPresets,
-          slots,
-          advisoryText: deliveryDoc.advisoryText,
-          isActive: deliveryDoc.isActive,
-        };
-      } else if (rawDeliverySlots !== undefined) {
-        deliverySchedule = {
-          ...FALLBACK_DELIVERY_SCHEDULE,
-          isActive: rawDeliverySlots.isActive,
-          openTimeDisplay:
-            rawDeliverySlots.openTimeDisplay || FALLBACK_DELIVERY_SCHEDULE.openTimeDisplay,
-          closeTimeDisplay:
-            rawDeliverySlots.closeTimeDisplay || FALLBACK_DELIVERY_SCHEDULE.closeTimeDisplay,
-          allowAsapOption: rawDeliverySlots.allowAsapOption,
-          asapLabel: rawDeliverySlots.asapLabel ?? 'Lo antes posible',
-          quickPresets: rawDeliverySlots.quickPresets,
-          slots: rawDeliverySlots.slots,
-          advisoryText: rawDeliverySlots.advisoryText,
-        };
-      }
+    if (deliveryDoc) {
+      const interval = deliveryDoc.slotIntervalMinutes ?? 15;
+      const slots =
+        rawDeliverySlots.slots.length > 0
+          ? rawDeliverySlots.slots
+          : buildTimeSlotsFromRange(deliveryDoc.openMinutes, deliveryDoc.closeMinutes, interval);
+
+      deliverySchedule = {
+        key: deliveryDoc.key,
+        title: deliveryDoc.title,
+        openTime24: deliveryDoc.openTime24,
+        closeTime24: deliveryDoc.closeTime24,
+        openTimeDisplay: deliveryDoc.openTimeDisplay,
+        closeTimeDisplay: deliveryDoc.closeTimeDisplay,
+        openMinutes: deliveryDoc.openMinutes,
+        closeMinutes: deliveryDoc.closeMinutes,
+        slotIntervalMinutes: interval,
+        allowAsapOption: deliveryDoc.allowAsapOption ?? true,
+        asapLabel: deliveryDoc.asapLabel ?? 'Lo antes posible',
+        quickPresets:
+          rawDeliverySlots.quickPresets.length > 0
+            ? rawDeliverySlots.quickPresets
+            : deliveryDoc.quickPresets ?? [],
+        slots,
+        advisoryText: deliveryDoc.advisoryText,
+        isActive: deliveryDoc.isActive,
+      };
+    } else if (rawDeliverySlots.isActive) {
+      deliverySchedule = {
+        key: 'delivery',
+        title: 'Horario de domicilio',
+        openTime24: '',
+        closeTime24: '',
+        openTimeDisplay: rawDeliverySlots.openTimeDisplay,
+        closeTimeDisplay: rawDeliverySlots.closeTimeDisplay,
+        openMinutes: 0,
+        closeMinutes: 0,
+        slotIntervalMinutes: 15,
+        allowAsapOption: rawDeliverySlots.allowAsapOption,
+        asapLabel: rawDeliverySlots.asapLabel ?? 'Lo antes posible',
+        quickPresets: rawDeliverySlots.quickPresets,
+        slots: rawDeliverySlots.slots,
+        advisoryText: rawDeliverySlots.advisoryText,
+        isActive: rawDeliverySlots.isActive,
+      };
     }
 
-    let dailyOffer: DailyOfferData | null;
+    return {
+      status: 'ready',
+      localSchedule,
+      deliverySchedule,
+    };
+  }, [rawSchedules, rawDeliverySlots]);
+}
+
+export function useDailyOfferConvex(): DailyOfferQueryResult {
+  const rawDailyOffer = useQuery(api.dailyOffers.getActiveDailyOffer);
+
+  return useMemo(() => {
     if (rawDailyOffer === undefined) {
-      dailyOffer = getFallbackDailyOffer();
-    } else if (rawDailyOffer === null) {
-      dailyOffer = null;
-    } else {
-      const imgs = resolveProductImages({
-        imageKey: rawDailyOffer.imageKey,
-        image: rawDailyOffer.image,
-        imageSmall: rawDailyOffer.imageSmall,
-        imageWidth: rawDailyOffer.imageWidth,
-        imageHeight: rawDailyOffer.imageHeight,
-      });
-      dailyOffer = {
-        item: {
-          id: rawDailyOffer.legacyMenuItemId || String(rawDailyOffer.menuItemId),
-          category: rawDailyOffer.menuItem?.categorySlug ?? 'bocaditos',
-          categoryLabel: rawDailyOffer.categoryLabel,
-          name: rawDailyOffer.name,
-          description: rawDailyOffer.description,
-          price: rawDailyOffer.price,
-          currency: rawDailyOffer.currency,
+      return { status: 'loading', dailyOffer: null };
+    }
+
+    if (rawDailyOffer === null || !rawDailyOffer.isActive) {
+      return { status: 'empty', dailyOffer: null };
+    }
+
+    const linkedItem = rawDailyOffer.menuItem ?? null;
+    const imgs = resolveProductImages({
+      imageKey: rawDailyOffer.imageKey || linkedItem?.imageKey,
+      image: rawDailyOffer.image || linkedItem?.image,
+      imageSmall: rawDailyOffer.imageSmall || linkedItem?.imageSmall,
+      imageWidth: rawDailyOffer.imageWidth ?? linkedItem?.imageWidth,
+      imageHeight: rawDailyOffer.imageHeight ?? linkedItem?.imageHeight,
+    });
+
+    const dailyOffer: DailyOfferData = {
+      item: {
+        id: rawDailyOffer.legacyMenuItemId || String(rawDailyOffer.menuItemId),
+        category: linkedItem?.categorySlug ?? 'pizzas',
+        categoryId: linkedItem ? String(linkedItem.categoryId) : undefined,
+        categoryLabel: rawDailyOffer.categoryLabel || linkedItem?.categoryLabel || '',
+        name: rawDailyOffer.name || linkedItem?.name || '',
+        description: rawDailyOffer.description || linkedItem?.description || '',
+        price: rawDailyOffer.price ?? linkedItem?.price ?? 0,
+        currency: rawDailyOffer.currency || linkedItem?.currency || 'CUP',
+        image: imgs.image,
+        imageSmall: imgs.imageSmall,
+        imageWidth: imgs.imageWidth,
+        imageHeight: imgs.imageHeight,
+        tag: rawDailyOffer.tag ?? linkedItem?.tag,
+        isDailyOffer: true,
+      },
+      badgeText: rawDailyOffer.badgeText,
+      eyebrowLabel: rawDailyOffer.eyebrowLabel,
+      locationBadge: rawDailyOffer.locationBadge,
+      ctaSubtitle: rawDailyOffer.ctaSubtitle,
+      isActive: rawDailyOffer.isActive,
+    };
+
+    return { status: 'ready', dailyOffer };
+  }, [rawDailyOffer]);
+}
+
+export function useFeaturedProductsConvex(): FeaturedProductsQueryResult {
+  const rawFeatured = useQuery(api.featuredProducts.listFeaturedProducts, {
+    sectionKey: FEATURED_HOME_SECTION_KEY,
+    includeUnavailable: false,
+  });
+
+  return useMemo(() => {
+    if (rawFeatured === undefined) {
+      return { status: 'loading', items: [] };
+    }
+
+    const validItems = [...rawFeatured]
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .filter(
+        (entry) =>
+          entry.isActive &&
+          entry.menuItem !== null &&
+          entry.menuItem.isAvailable !== false &&
+          (!entry.category || entry.category.isAvailable !== false)
+      )
+      .map((entry) => {
+        const item = entry.menuItem!;
+        const imgs = resolveProductImages({
+          imageKey: item.imageKey,
+          image: item.image,
+          imageSmall: item.imageSmall,
+          imageWidth: item.imageWidth,
+          imageHeight: item.imageHeight,
+        });
+        return {
+          id: item.legacyId || String(item._id),
+          category: entry.category?.slug || item.categorySlug,
+          categoryId: String(item.categoryId),
+          categoryLabel: entry.category?.badgeLabel || item.categoryLabel,
+          name: item.name,
+          description: item.description,
+          price: item.price,
+          currency: item.currency,
           image: imgs.image,
           imageSmall: imgs.imageSmall,
           imageWidth: imgs.imageWidth,
           imageHeight: imgs.imageHeight,
-          tag: rawDailyOffer.tag,
-          isDailyOffer: true,
-        },
-        badgeText: rawDailyOffer.badgeText,
-        eyebrowLabel: rawDailyOffer.eyebrowLabel,
-        locationBadge: rawDailyOffer.locationBadge,
-        ctaSubtitle: rawDailyOffer.ctaSubtitle,
-        isActive: rawDailyOffer.isActive,
-      };
+          tag: item.tag,
+          sortOrder: entry.sortOrder,
+          isSpecialty: true,
+        };
+      });
+
+    if (validItems.length === 0) {
+      return { status: 'empty', items: [] };
     }
 
-    let featuredItems: MenuItem[];
-    if (rawFeatured === undefined) {
-      featuredItems = getFallbackFeaturedItems();
-    } else {
-      featuredItems = rawFeatured
-        .filter((entry) => entry.menuItem !== null)
-        .map((entry) => {
-          const item = entry.menuItem!;
-          const imgs = resolveProductImages({
-            imageKey: item.imageKey,
-            image: item.image,
-            imageSmall: item.imageSmall,
-            imageWidth: item.imageWidth,
-            imageHeight: item.imageHeight,
-          });
-          return {
-            id: item.legacyId || String(item._id),
-            category: item.categorySlug,
-            categoryLabel: item.categoryLabel,
-            name: item.name,
-            description: item.description,
-            price: item.price,
-            currency: item.currency,
-            image: imgs.image,
-            imageSmall: imgs.imageSmall,
-            imageWidth: imgs.imageWidth,
-            imageHeight: imgs.imageHeight,
-            tag: item.tag,
-            isSpecialty: true,
-          };
-        });
-    }
-
-    return {
-      source: hasAnyConvexData ? 'convex' : 'fallback',
-      isLoading,
-      siteSettings,
-      localSchedule,
-      deliverySchedule,
-      dailyOffer,
-      featuredItems,
-    };
-  }, [rawSettings, rawSchedules, rawDeliverySlots, rawDailyOffer, rawFeatured]);
+    return { status: 'ready', items: validItems };
+  }, [rawFeatured]);
 }
 
 export function useMenuCatalogFallback(): MenuCatalogData {
   return useMemo(
     () => ({
       source: 'fallback',
+      status: 'ready',
       isLoading: false,
       categories: MENU_CATEGORIES,
       items: MENU_ITEMS,
@@ -294,56 +356,96 @@ export function useMenuCatalogFallback(): MenuCatalogData {
 }
 
 export function useMenuCatalogConvex(): MenuCatalogData {
-  const rawCategories = useQuery(api.categories.listCategories, {});
-  const rawItems = useQuery(api.menu.listMenuItems, {});
+  const rawCategories = useQuery(api.categories.listCategories, {
+    includeUnavailable: false,
+  });
+  const rawItems = useQuery(api.menu.listMenuItems, {
+    includeUnavailable: false,
+  });
 
   return useMemo(() => {
-    const isLoading = rawCategories === undefined || rawItems === undefined;
+    if (rawCategories === undefined || rawItems === undefined) {
+      return {
+        source: 'convex',
+        status: 'loading',
+        isLoading: true,
+        categories: [],
+        items: [],
+      };
+    }
 
-    const categories: MenuCategoryItem[] =
-      rawCategories !== undefined
+    const availableCategories = [...rawCategories]
+      .filter((cat) => cat.isAvailable !== false)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+    const categoryById = new Map(
+      availableCategories.map((cat) => [String(cat._id), cat])
+    );
+    const categoryBySlug = new Map(
+      availableCategories.map((cat) => [cat.slug.trim().toLowerCase(), cat])
+    );
+
+    const mappedCategories: MenuCategoryItem[] =
+      availableCategories.length > 0
         ? [
             { id: 'all', label: 'Todos' },
-            ...rawCategories.map((cat) => ({
+            ...availableCategories.map((cat) => ({
               id: cat.slug,
+              docId: String(cat._id),
               label: cat.name,
               badgeLabel: cat.badgeLabel,
+              sortOrder: cat.sortOrder,
             })),
           ]
-        : MENU_CATEGORIES;
+        : [];
 
-    const items: MenuItem[] =
-      rawItems !== undefined
-        ? rawItems.map((item) => {
-            const imgs = resolveProductImages({
-              imageKey: item.imageKey,
-              image: item.image,
-              imageSmall: item.imageSmall,
-              imageWidth: item.imageWidth,
-              imageHeight: item.imageHeight,
-            });
-            return {
-              id: item.legacyId || String(item._id),
-              category: item.categorySlug,
-              categoryLabel: item.categoryLabel,
-              name: item.name,
-              description: item.description,
-              price: item.price,
-              currency: item.currency,
-              image: imgs.image,
-              imageSmall: imgs.imageSmall,
-              imageWidth: imgs.imageWidth,
-              imageHeight: imgs.imageHeight,
-              tag: item.tag,
-            };
-          })
-        : MENU_ITEMS;
+    const mappedItems: MenuItem[] = [...rawItems]
+      .filter((item) => item.isAvailable !== false)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .reduce<MenuItem[]>((acc, item) => {
+        const matchedCategory =
+          categoryById.get(String(item.categoryId)) ??
+          categoryBySlug.get(item.categorySlug.trim().toLowerCase());
+
+        if (!matchedCategory) {
+          return acc;
+        }
+
+        const imgs = resolveProductImages({
+          imageKey: item.imageKey,
+          image: item.image,
+          imageSmall: item.imageSmall,
+          imageWidth: item.imageWidth,
+          imageHeight: item.imageHeight,
+        });
+
+        acc.push({
+          id: item.legacyId || String(item._id),
+          category: matchedCategory.slug,
+          categoryId: String(matchedCategory._id),
+          categoryLabel: matchedCategory.badgeLabel || item.categoryLabel || matchedCategory.name,
+          name: item.name,
+          description: item.description,
+          price: item.price,
+          currency: item.currency,
+          image: imgs.image,
+          imageSmall: imgs.imageSmall,
+          imageWidth: imgs.imageWidth,
+          imageHeight: imgs.imageHeight,
+          tag: item.tag,
+          sortOrder: item.sortOrder,
+        });
+        return acc;
+      }, []);
+
+    const isEmpty = availableCategories.length === 0 || mappedItems.length === 0;
 
     return {
-      source: rawItems !== undefined ? 'convex' : 'fallback',
-      isLoading,
-      categories,
-      items,
+      source: 'convex',
+      status: isEmpty && availableCategories.length === 0 && mappedItems.length === 0 ? 'empty' : 'ready',
+      isLoading: false,
+      categories: mappedCategories,
+      items: mappedItems,
     };
   }, [rawCategories, rawItems]);
 }
